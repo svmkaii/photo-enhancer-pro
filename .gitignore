@@ -1,0 +1,77 @@
+# Python
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# Model weights (too large for git)
+*.pth
+*.onnx
+*.bin
+*.safetensors
+*.ckpt
+backend/models/
+backend/gfpgan/
+gfpgan/
+
+# Build artifacts (PyInstaller)
+build/
+dist/
+*.spec.bak
+launcher/build/
+launcher/dist/
+
+# Node
+node_modules/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs / temp
+*.log
+tmp/
+temp/
+uploads/
+outputs/
+
+# Env
+.env
+.env.local
+
+# Dépendances et sorties de compilation
+node_modules/
+.venv/
+__pycache__/
+.pytest_cache/
+.next/
+dist/
+build/
+target/
+*.tsbuildinfo
+*.pyc
+test-results/
+playwright-report/
+
+# Configuration et données locales
+.env
+.env.*
+!.env.example
+!.env.local.example
+*.key
+*.pem
+*.pfx
+*.p12
+*.db
+*.sqlite*
+*.log
+.noqta-jobs/

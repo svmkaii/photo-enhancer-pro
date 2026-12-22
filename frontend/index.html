@@ -1,0 +1,3555 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light" />
+<title>Noqta Enhancer</title>
+<link rel="icon" href="/favicon.ico" type="image/x-icon" />
+<!-- Fonts Noqta : Inter (UI), Instrument Serif italic (display), JetBrains Mono (chips/tags/kbd) -->
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&display=swap" />
+<!-- Init thème AVANT le render pour éviter le flash clair/sombre -->
+<script>
+  (function(){
+    try {
+      var saved = localStorage.getItem('noqta-theme');
+      var theme = saved || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      document.documentElement.setAttribute('data-theme', theme);
+    } catch (e) {
+      document.documentElement.setAttribute('data-theme', 'light');
+    }
+  })();
+</script>
+<!-- JSZip pour le téléchargement batch en archive -->
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" defer></script>
+<style>
+  /* ============================================================ */
+  /*  NOQTA — BENTO POP                                            */
+  /*  Palette warm cream + accents pink / yellow / teal / purple   */
+  /* ============================================================ */
+  :root {
+    /* Surfaces principales */
+    --bg:        #FFF7EE;   /* cream warm — fond global */
+    --bg-soft:   #FFF1E0;   /* cream un peu plus saturé pour dropzone */
+    --surface:   #FFFFFF;   /* surfaces de cartes/blocs */
+    --ink:       #1A1410;   /* texte principal, dark warm */
+    --ink-2:     #3A2A05;   /* texte sur fond jaune */
+    --ink-3:     #063F3A;   /* texte sur fond teal */
+
+    /* Opacités d'encre — utilisées partout pour la hiérarchie */
+    --ink-90:    rgba(26, 20, 16, 0.9);
+    --ink-70:    rgba(26, 20, 16, 0.7);
+    --ink-60:    rgba(26, 20, 16, 0.6);
+    --ink-40:    rgba(26, 20, 16, 0.4);
+    --ink-25:    rgba(26, 20, 16, 0.25);
+    --ink-12:    rgba(26, 20, 16, 0.12);
+    --ink-08:    rgba(26, 20, 16, 0.08);
+    --ink-04:    rgba(26, 20, 16, 0.04);
+
+    /* Accents — les 4 couleurs signature Bento Pop */
+    --coral:     #FF6B6B;    /* pink/coral — visages, focus */
+    --coral-1:   #FF8B8B;
+    --coral-bg:  #FFF1ED;
+    --yellow:    #FFD93D;
+    --yellow-1:  #FFE066;
+    --yellow-bg: #FFF8D9;
+    --teal:      #4ECDC4;
+    --teal-1:    #6FE0D8;
+    --teal-bg:   #DDF8F6;
+    --purple:    #9D5CFF;
+    --purple-1:  #B57FFF;
+    --purple-bg: #ECE0FF;
+
+    /* Status (variantes cohérentes) */
+    --success:   #4ECDC4;    /* teal */
+    --error:     #FF6B6B;    /* coral */
+    --warn:      #FFD93D;    /* yellow */
+
+    /* Gradients signature */
+    --grad-warm:    linear-gradient(135deg, #FF6B6B, #9D5CFF);     /* logo */
+    --grad-sunset:  linear-gradient(135deg, #FFD93D, #FF6B6B);     /* drop-icon */
+    --grad-rainbow: linear-gradient(95deg, #FF6B6B, #FFD93D 60%, #4ECDC4);   /* title accent */
+
+    /* Radii — système Bento (rounded généreux) */
+    --r-xs:  6px;
+    --r-sm:  8px;
+    --r-md:  12px;
+    --r-lg:  16px;
+    --r-xl:  20px;        /* blocs bento */
+    --r-2xl: 24px;
+    --r-pill: 999px;
+
+    /* Shadows douces, jamais agressives */
+    --shadow-1: 0 1px 3px rgba(26, 20, 16, 0.06);
+    --shadow-2: 0 4px 14px -4px rgba(26, 20, 16, 0.10);
+    --shadow-3: 0 12px 36px -8px rgba(26, 20, 16, 0.18);
+    --shadow-lift: 0 14px 40px -10px rgba(0, 0, 0, 0.18);
+
+    /* Easing */
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-soft: cubic-bezier(.2,.7,.3,1);
+
+    /* Fonts */
+    --font-sans:    'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-serif:   'Instrument Serif', Georgia, serif;
+    --font-mono:    'JetBrains Mono', ui-monospace, "SF Mono", Consolas, monospace;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; overflow: hidden; }
+  ::selection { background: rgba(255, 107, 107, 0.25); color: var(--ink); }
+
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+  }
+
+  button { font-family: inherit; cursor: pointer; }
+
+  /* ============================================================ */
+  /*  TOPBAR                                                       */
+  /* ============================================================ */
+  .topbar {
+    flex-shrink: 0;
+    height: 72px;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 24px;
+    padding: 0 32px;
+    background: var(--bg);
+    position: relative;
+    z-index: 30;
+  }
+
+  /* Logo + brand */
+  .logo-wrap { display: flex; align-items: center; gap: 12px; justify-self: start; }
+  .logo-star {
+    width: 40px; height: 40px;
+    border-radius: 12px;
+    background: var(--grad-warm);
+    display: grid; place-items: center;
+    box-shadow: 0 8px 22px -6px rgba(157, 92, 255, 0.45);
+    flex-shrink: 0;
+  }
+  .logo-star svg { width: 22px; height: 22px; }
+  /* Vrai logo Noqta (quatrefoil) — passé en blanc via filter pour matcher le gradient */
+  .logo-img {
+    width: 26px; height: 26px;
+    display: block;
+    filter: brightness(0) invert(1);
+  }
+  .brand-row { display: flex; align-items: center; gap: 8px; }
+  .brand {
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+  }
+  .brand-slash { color: var(--ink-25); font-size: 16px; font-weight: 400; }
+  .brand-sub {
+    font-size: 13px;
+    color: var(--ink-60);
+    font-style: italic;
+    font-family: var(--font-serif);
+  }
+
+  /* Tabs — pill nav blanc avec actif dark */
+  .nav, .topbar-tabs {
+    display: flex;
+    background: var(--surface);
+    padding: 4px;
+    border-radius: var(--r-pill);
+    border: 1px solid var(--ink-08);
+    gap: 2px;
+    justify-self: center;
+    box-shadow: var(--shadow-1);
+  }
+  .tab, .nav-btn {
+    background: transparent;
+    border: none;
+    color: var(--ink-60);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    padding: 8px 16px;
+    border-radius: var(--r-pill);
+    cursor: pointer;
+    transition: color 0.15s var(--ease-out), background 0.18s var(--ease-out);
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    letter-spacing: -0.005em;
+  }
+  .tab:hover, .nav-btn:hover { color: var(--ink); }
+  .tab.active, .nav-btn.active {
+    background: var(--ink);
+    color: var(--bg);
+  }
+  .tab-count {
+    background: var(--ink-08);
+    padding: 2px 8px;
+    border-radius: var(--r-pill);
+    font-size: 11px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-60);
+    transition: background 0.2s var(--ease-out), color 0.2s var(--ease-out);
+    font-family: var(--font-mono);
+    line-height: 1.1;
+  }
+  .tab.active .tab-count {
+    background: rgba(255, 247, 238, 0.18);
+    color: var(--bg);
+  }
+
+  /* Status group : status pill noir avec dot teal */
+  .topbar-status, .status-group {
+    justify-self: end;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .status-pill, .status-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 8px 14px;
+    border-radius: var(--r-pill);
+    background: var(--ink);
+    color: var(--bg);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: -0.005em;
+  }
+  .status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--bg);
+    flex-shrink: 0;
+    transition: background 0.2s var(--ease-out), box-shadow 0.2s var(--ease-out);
+  }
+  .status-dot.ready {
+    background: var(--teal);
+    box-shadow: 0 0 10px var(--teal);
+    animation: pulse-soft 2.2s ease-in-out infinite;
+  }
+  .status-dot.loading {
+    background: var(--yellow);
+    box-shadow: 0 0 10px var(--yellow);
+    animation: pulse-soft 1.2s ease-in-out infinite;
+  }
+  @keyframes pulse-soft {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.55; }
+  }
+
+  /* ============================================================ */
+  /*  APP LAYOUT                                                   */
+  /*  Idle           : 1 col (hero bento plein écran)              */
+  /*  Photo loaded   : 2 cols (canvas + controls 340px)            */
+  /*  Action bar     : full width en bas                           */
+  /* ============================================================ */
+  .app {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 0px;
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "canvas controls"
+      "actions actions";
+    position: relative;
+    padding: 0 28px 24px;
+    gap: 0;
+    transition: grid-template-columns 0.4s var(--ease-out);
+  }
+  body.photo-loaded .app {
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 18px;
+  }
+  .canvas { grid-area: canvas; min-width: 0; }
+  .controls-bar { grid-area: controls; }
+  .action-bar { grid-area: actions; }
+
+  /* ============================================================ */
+  /*  CANVAS                                                       */
+  /* ============================================================ */
+  .canvas {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+  }
+  .canvas.hidden { display: none; }
+  .canvas-body {
+    flex: 1;
+    position: relative;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  /* ============================================================ */
+  /*  HERO BENTO — écran d'accueil (mode single, pas de photo)     */
+  /* ============================================================ */
+  .hero {
+    position: absolute;
+    inset: 0;
+    overflow-y: auto;
+    cursor: default;
+    padding: 0;
+  }
+  .hero.hidden { display: none; }
+  .hero input[type="file"] { display: none; }
+
+  .hero.dragover .bento::after {
+    content: 'Lâchez la photo';
+    position: absolute;
+    inset: 0;
+    background: rgba(26, 20, 16, 0.9);
+    color: var(--bg);
+    display: grid;
+    place-items: center;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    border-radius: var(--r-xl);
+    z-index: 100;
+    pointer-events: none;
+    animation: fade-in 0.18s var(--ease-out);
+  }
+
+  /* Bento grid */
+  .bento {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    grid-template-rows: repeat(3, minmax(180px, 1fr));
+    gap: 14px;
+    min-height: 100%;
+    padding: 4px 4px 8px;
+  }
+
+  /* Block de base */
+  .block {
+    position: relative;
+    overflow: hidden;
+    padding: 22px;
+    border-radius: var(--r-xl);
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    transition: transform 0.28s var(--ease-soft), box-shadow 0.28s var(--ease-soft);
+    box-shadow: var(--shadow-1);
+    text-align: left;
+    color: var(--ink);
+    font-family: inherit;
+    border: none;
+    cursor: default;
+  }
+  /* Hover only sur les cards interactives (pas hero/drop/stats) */
+  button.block, .block.hero-card {
+    cursor: pointer;
+  }
+  button.block:hover, .block.hero-card:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--shadow-lift);
+  }
+  button.block:focus-visible, .block.hero-card:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 3px;
+  }
+
+  /* Hero block — dark + swirl gradient */
+  .hero-block {
+    grid-column: span 2;
+    grid-row: span 2;
+    background: var(--ink);
+    color: var(--bg);
+    padding: 36px;
+    justify-content: space-between;
+    cursor: default;
+  }
+  .hero-swirl {
+    position: absolute;
+    top: -120px; right: -120px;
+    width: 440px; height: 440px;
+    border-radius: 50%;
+    background: radial-gradient(circle, var(--purple) 0%, var(--coral) 45%, transparent 72%);
+    filter: blur(40px);
+    opacity: 0.55;
+    animation: drift 16s ease-in-out infinite alternate;
+    pointer-events: none;
+  }
+  @keyframes drift {
+    from { transform: translate(0, 0) scale(1); }
+    to   { transform: translate(-40px, 22px) scale(1.14); }
+  }
+  .hero-eyebrow {
+    position: relative; z-index: 1;
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 6px 14px 6px 10px;
+    border-radius: var(--r-pill);
+    background: rgba(255, 247, 238, 0.08);
+    border: 1px solid rgba(255, 247, 238, 0.14);
+    width: fit-content;
+    font-size: 12px;
+    color: rgba(255, 247, 238, 0.82);
+    letter-spacing: -0.005em;
+  }
+  .hero-eyebrow-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--yellow);
+    box-shadow: 0 0 8px var(--yellow);
+  }
+  .h1 {
+    position: relative; z-index: 1;
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: clamp(48px, 5.8vw, 86px);
+    line-height: 0.92;
+    letter-spacing: -0.035em;
+    font-weight: 400;
+  }
+  .h1-em {
+    font-style: italic;
+    background: var(--grad-rainbow);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .hero-p {
+    position: relative; z-index: 1;
+    font-size: 15.5px;
+    color: rgba(255, 247, 238, 0.62);
+    max-width: 420px;
+    margin: 0;
+    line-height: 1.55;
+  }
+  .hero-cta-row {
+    position: relative; z-index: 1;
+    display: flex; align-items: center; gap: 18px;
+    flex-wrap: wrap;
+  }
+  .hero-cta {
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 14px 22px;
+    border-radius: var(--r-md);
+    background: var(--bg);
+    color: var(--ink);
+    border: none;
+    font-size: 14.5px;
+    font-weight: 600;
+    transition: transform 0.15s var(--ease-out), box-shadow 0.18s var(--ease-out);
+    font-family: inherit;
+    cursor: pointer;
+    letter-spacing: -0.005em;
+  }
+  .hero-cta:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 10px 26px -8px rgba(255, 247, 238, 0.4);
+  }
+  .hero-cta-arrow { font-size: 16px; transition: transform 0.2s var(--ease-out); display: inline-block; }
+  .hero-cta:hover .hero-cta-arrow { transform: translateX(4px); }
+  .hero-kbds { display: inline-flex; align-items: center; gap: 6px; }
+  .hero-kbds .kbd, .kbd-dark {
+    padding: 3px 8px;
+    border-radius: var(--r-xs);
+    background: rgba(255, 247, 238, 0.12);
+    border: 1px solid rgba(255, 247, 238, 0.2);
+    font-size: 11px;
+    font-family: var(--font-mono);
+    color: var(--bg);
+    font-weight: 500;
+  }
+  .hero-kbd-lab { font-size: 12.5px; color: rgba(255, 247, 238, 0.6); margin-left: 4px; letter-spacing: -0.005em; }
+
+  /* Feature cards — 4 couleurs */
+  .block-top-row { display: flex; justify-content: space-between; align-items: center; }
+  .feat-tag {
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    opacity: 0.75;
+    font-family: var(--font-mono);
+    text-transform: uppercase;
+  }
+  .feat-plus {
+    width: 28px; height: 28px;
+    border-radius: var(--r-sm);
+    /* Couleur dérivée du texte de la card (currentColor) avec alpha 20%
+       → contraste correct quelle que soit la card et le thème */
+    background: color-mix(in srgb, currentColor 20%, transparent);
+    color: inherit;
+    display: grid; place-items: center;
+    font-size: 18px;
+    line-height: 1;
+    transition: transform 0.25s var(--ease-out);
+    font-weight: 400;
+  }
+  .block:hover .feat-plus { transform: rotate(90deg); }
+  .block-title {
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    line-height: 1.15;
+    margin-top: auto;
+  }
+  .block-desc { font-size: 13px; line-height: 1.4; }
+
+  /* Feature cards — couleurs hardcodées : leur fond reste saturé dans
+     les 2 thèmes, donc le texte ne doit PAS dépendre des vars de thème.
+     Alphas remontés pour rester lisibles même avec le fond lighter du
+     dark mode (--coral / --yellow / --teal / --purple sont adoucies). */
+  .face-bg  { background: var(--coral);  color: #FFFFFF; }
+  .face-bg  .block-desc { color: rgba(255, 255, 255, 0.92); }
+  .face-bg  .feat-tag   { color: rgba(255, 255, 255, 0.9); opacity: 1; }
+  .color-bg { background: var(--yellow); color: #1A1410; }
+  .color-bg .block-desc { color: rgba(26, 20, 16, 0.78); }
+  .color-bg .feat-tag   { color: rgba(26, 20, 16, 0.85); opacity: 1; }
+  .land-bg  { background: var(--teal);   color: #052E2A; }
+  .land-bg  .block-desc { color: rgba(5, 46, 42, 0.82); }
+  .land-bg  .feat-tag   { color: rgba(5, 46, 42, 0.85); opacity: 1; }
+  .boost-bg { background: var(--purple); color: #FFFFFF; }
+  .boost-bg .block-desc { color: rgba(255, 255, 255, 0.92); }
+  .boost-bg .feat-tag   { color: rgba(255, 255, 255, 0.9); opacity: 1; }
+
+  /* Visuels par card */
+  .face-vis { flex: 1; display: grid; place-items: center; margin-top: -4px; }
+  .swatch-row { flex: 1; display: flex; align-items: center; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .swatch { width: 22px; height: 22px; border-radius: var(--r-xs); flex-shrink: 0; }
+  .swatch-arrow { font-size: 14px; opacity: 0.5; margin: 0 4px; }
+  .land-vis { flex: 1; display: flex; align-items: flex-end; margin-top: 10px; overflow: hidden; }
+  .boost-vis {
+    flex: 1; position: relative;
+    display: flex; align-items: center; justify-content: flex-start;
+    padding-left: 4px;
+  }
+  .boost-num {
+    font-family: var(--font-serif);
+    font-size: 72px;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    font-weight: 400;
+  }
+  .boost-sparks { position: relative; width: 36px; height: 60px; margin-left: 6px; }
+  .spark { position: absolute; color: #fff; animation: twinkle 2s ease-in-out infinite; }
+  .spark:nth-child(1) { top: 0; left: 0; font-size: 16px; animation-delay: 0s; }
+  .spark:nth-child(2) { top: 12px; right: -4px; font-size: 22px; animation-delay: 0.4s; }
+  .spark:nth-child(3) { bottom: 0; left: 14px; font-size: 12px; animation-delay: 0.8s; }
+  @keyframes twinkle {
+    0%, 100% { opacity: 0.4; transform: scale(0.9); }
+    50% { opacity: 1; transform: scale(1.12); }
+  }
+
+  /* Drop block (dans le bento, sur l'accueil) — span 2 cols */
+  .drop-block {
+    grid-column: span 2;
+    background: var(--surface);
+    border: 1.5px dashed var(--ink-25);
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 22px 26px;
+    gap: 16px;
+    transition: background 0.2s var(--ease-out), border-color 0.2s var(--ease-out);
+  }
+  .hero.dragover .drop-block { background: var(--bg-soft); border-color: var(--coral); }
+  .drop-icon {
+    width: 52px; height: 52px;
+    border-radius: var(--r-md);
+    background: var(--grad-sunset);
+    display: grid; place-items: center;
+    flex-shrink: 0;
+    box-shadow: 0 6px 18px -4px rgba(255, 107, 107, 0.4);
+  }
+  .drop-icon svg { width: 28px; height: 28px; }
+  .drop-text { flex: 1; min-width: 0; }
+  .drop-title { font-size: 16px; font-weight: 600; letter-spacing: -0.012em; }
+  .drop-sub {
+    font-size: 12px;
+    color: var(--ink-60);
+    margin-top: 3px;
+    font-family: var(--font-mono);
+  }
+  .drop-sub .kbd-inline {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--ink-08);
+    margin: 0 2px;
+    color: var(--ink);
+    font-weight: 500;
+  }
+  .drop-btn-pill {
+    padding: 12px 18px;
+    border-radius: var(--r-md);
+    background: var(--ink);
+    color: var(--bg);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: -0.005em;
+    flex-shrink: 0;
+    transition: transform 0.15s var(--ease-out), box-shadow 0.18s var(--ease-out);
+    display: inline-flex; align-items: center; gap: 6px;
+    pointer-events: none;   /* clic capté par le hero parent */
+  }
+  .hero:hover .drop-btn-pill { transform: translateY(-1px); box-shadow: 0 8px 22px -6px var(--ink-25); }
+
+  /* Stats block — span 2 cols */
+  .stats-block {
+    grid-column: span 2;
+    background: var(--surface);
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-around;
+    padding: 0 26px;
+  }
+  .stat-col { display: flex; flex-direction: column; gap: 4px; text-align: center; }
+  .stat-num {
+    font-family: var(--font-serif);
+    font-size: 44px;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    font-weight: 400;
+    color: var(--ink);
+  }
+  .stat-unit { font-size: 20px; margin-left: 2px; color: var(--ink-60); }
+  .stat-lab {
+    font-size: 10.5px;
+    color: var(--ink-60);
+    font-family: var(--font-mono);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .stat-sep { width: 1px; height: 50px; background: var(--ink-08); }
+
+  /* ============================================================ */
+  /*  COMPARISON VIEW — visible quand photo chargée                */
+  /* ============================================================ */
+  .comparison {
+    position: absolute;
+    inset: 0;
+    display: none;
+    overflow: hidden;
+    contain: layout paint;
+    background: var(--ink);
+    border-radius: var(--r-xl);
+  }
+  .comparison.visible { display: block; animation: fade-in 0.3s var(--ease-out); }
+  .comparison.zoomed { cursor: grab; }
+  .comparison.zoomed.panning { cursor: grabbing; }
+  @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+  .comparison-stage {
+    position: absolute;
+    inset: 0;
+    transform-origin: 0 0;
+    transform: translate3d(0, 0, 0) scale(1);
+    will-change: transform;
+  }
+  .comparison-image {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    user-select: none;
+    -webkit-user-drag: none;
+  }
+  .comparison-image-after {
+    clip-path: inset(0 0 0 50%);
+    opacity: 0;
+    transition: opacity 0.5s var(--ease-out);
+    will-change: clip-path;
+  }
+  .comparison.has-result .comparison-image-after { opacity: 1; }
+
+  /* Divider gradient rainbow */
+  .comparison-divider {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 2px;
+    background: linear-gradient(180deg, #FF6B6B 0%, #FFD93D 50%, #4ECDC4 100%);
+    transform: translate3d(0, 0, 0);
+    cursor: ew-resize;
+    box-shadow:
+      0 0 0 1px rgba(0, 0, 0, 0.18),
+      0 0 14px rgba(255, 217, 61, 0.4);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s var(--ease-out) 0.1s, box-shadow 0.2s var(--ease-out);
+    will-change: transform;
+  }
+  .comparison.has-result .comparison-divider {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .comparison.dragging .comparison-divider {
+    box-shadow:
+      0 0 0 1px rgba(0, 0, 0, 0.2),
+      0 0 22px rgba(255, 107, 107, 0.6),
+      0 0 36px rgba(255, 217, 61, 0.4),
+      0 0 48px rgba(78, 205, 196, 0.3);
+  }
+  .comparison-handle {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--bg);
+    color: var(--ink);
+    border: none;
+    display: grid;
+    place-items: center;
+    cursor: ew-resize;
+    box-shadow:
+      0 0 0 0.5px rgba(0, 0, 0, 0.2),
+      0 8px 22px rgba(0, 0, 0, 0.45),
+      0 0 0 4px rgba(255, 247, 238, 0.15);
+    transition: transform 0.15s var(--ease-out), box-shadow 0.18s var(--ease-out);
+  }
+  .comparison-handle:hover { transform: translate(-50%, -50%) scale(1.08); }
+  .comparison.dragging .comparison-handle { transform: translate(-50%, -50%) scale(1.12); }
+
+  /* Labels Avant / Après */
+  .comparison-label {
+    position: absolute;
+    top: 22px;
+    padding: 7px 14px;
+    border-radius: var(--r-pill);
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    font-family: var(--font-mono);
+    background: rgba(26, 20, 16, 0.82);
+    color: var(--bg);
+    backdrop-filter: blur(14px) saturate(140%);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    pointer-events: none;
+    transition: opacity 0.3s var(--ease-out);
+    z-index: 4;
+  }
+  .comparison-label.before { left: 22px; }
+  .comparison-label.after  {
+    right: 22px;
+    background: linear-gradient(135deg, var(--coral), var(--purple));
+    color: #fff;
+    opacity: 0;
+    box-shadow: 0 6px 18px -4px rgba(157, 92, 255, 0.5);
+  }
+  .comparison.has-result .comparison-label.after { opacity: 1; }
+
+  .comparison-hint {
+    position: absolute;
+    bottom: 28px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 10px 20px;
+    border-radius: var(--r-pill);
+    background: rgba(26, 20, 16, 0.85);
+    color: var(--bg);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    font-size: 12.5px;
+    font-weight: 500;
+    letter-spacing: -0.005em;
+    pointer-events: none;
+    transition: opacity 0.3s var(--ease-out);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    z-index: 4;
+  }
+  .comparison.has-result .comparison-hint { opacity: 0; }
+  .comparison-hint-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--yellow);
+    box-shadow: 0 0 8px var(--yellow);
+    animation: pulse-soft 1.5s ease-in-out infinite;
+  }
+
+  /* Zoom toolbar */
+  .zoom-toolbar {
+    position: absolute;
+    bottom: 18px;
+    right: 18px;
+    display: flex;
+    align-items: center;
+    background: var(--surface);
+    border: 1px solid var(--ink-08);
+    border-radius: var(--r-md);
+    padding: 4px;
+    gap: 1px;
+    box-shadow: var(--shadow-2);
+    z-index: 5;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s var(--ease-out);
+  }
+  .zoom-btn {
+    background: transparent;
+    border: none;
+    color: var(--ink-60);
+    width: 32px;
+    height: 32px;
+    border-radius: var(--r-sm);
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    transition: background 0.15s var(--ease-out), color 0.15s var(--ease-out);
+    font-family: inherit;
+  }
+  .zoom-btn:hover { background: var(--ink-08); color: var(--ink); }
+  .zoom-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+  .zoom-btn:disabled:hover { background: transparent; color: var(--ink-60); }
+  .zoom-level {
+    padding: 0 10px;
+    color: var(--ink);
+    font-size: 11.5px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    font-family: var(--font-mono);
+    min-width: 50px;
+    text-align: center;
+    letter-spacing: -0.005em;
+  }
+  .zoom-sep { width: 1px; height: 18px; background: var(--ink-08); margin: 0 3px; }
+
+  /* Loading overlay */
+  .loading-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(26, 20, 16, 0.65);
+    backdrop-filter: blur(10px) saturate(120%);
+    -webkit-backdrop-filter: blur(10px) saturate(120%);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    z-index: 10;
+    animation: fade-in 0.2s var(--ease-out);
+    border-radius: var(--r-xl);
+  }
+  .loading-overlay.visible { display: flex; }
+  .spinner {
+    width: 36px;
+    height: 36px;
+    position: relative;
+  }
+  .spinner::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 2.5px solid rgba(255, 247, 238, 0.25);
+    border-top-color: var(--bg);
+    animation: spin 0.75s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-text {
+    color: var(--bg);
+    font-size: 14.5px;
+    font-weight: 600;
+    letter-spacing: -0.012em;
+  }
+  .loading-sub {
+    color: rgba(255, 247, 238, 0.7);
+    font-size: 12.5px;
+    max-width: 300px;
+    text-align: center;
+    line-height: 1.45;
+  }
+
+  /* ============================================================ */
+  /*  BATCH VIEW                                                   */
+  /* ============================================================ */
+  /* Dropzone batch — même style que drop-block mais centré */
+  .dropzone {
+    position: absolute;
+    inset: 0;
+    margin: 4px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    padding: 56px 32px;
+    background: var(--surface);
+    border: 1.8px dashed var(--ink-25);
+    border-radius: var(--r-xl);
+    cursor: pointer;
+    text-align: center;
+    transition: background 0.2s var(--ease-out), border-color 0.2s var(--ease-out), transform 0.2s var(--ease-out);
+    box-shadow: var(--shadow-1);
+  }
+  .dropzone:hover {
+    border-color: var(--coral);
+    background: var(--bg-soft);
+  }
+  .dropzone.dragover {
+    border-color: var(--coral);
+    background: var(--bg-soft);
+    transform: scale(1.005);
+  }
+  .dropzone.hidden { display: none; }
+  .dropzone input[type="file"] { display: none; }
+  .dropzone-icon {
+    width: 76px; height: 76px;
+    border-radius: var(--r-lg);
+    background: var(--grad-sunset);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    box-shadow: 0 12px 30px -8px rgba(255, 107, 107, 0.45);
+  }
+  .dropzone-icon svg { width: 34px; height: 34px; color: var(--ink-2); }
+  .dropzone-title {
+    font-family: var(--font-serif);
+    font-size: 28px;
+    font-weight: 400;
+    color: var(--ink);
+    letter-spacing: -0.018em;
+    line-height: 1.1;
+  }
+  .dropzone-title em { font-style: italic; background: var(--grad-rainbow); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+  .dropzone-hint {
+    font-size: 13px;
+    color: var(--ink-60);
+    font-family: var(--font-mono);
+  }
+  .dropzone-hint kbd {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    background: var(--ink-08);
+    padding: 2px 6px;
+    border-radius: var(--r-xs);
+    color: var(--ink);
+    font-weight: 500;
+    margin: 0 2px;
+  }
+
+  /* Batch list (cards) */
+  .batch-list {
+    position: absolute;
+    inset: 0;
+    padding: 4px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .batch-list.hidden { display: none; }
+  .batch-list::-webkit-scrollbar { width: 8px; }
+  .batch-list::-webkit-scrollbar-track { background: transparent; }
+  .batch-list::-webkit-scrollbar-thumb { background: var(--ink-12); border-radius: 4px; }
+  .batch-list::-webkit-scrollbar-thumb:hover { background: var(--ink-25); }
+
+  .batch-item {
+    display: grid;
+    grid-template-columns: 60px 1fr auto;
+    gap: 16px;
+    align-items: center;
+    padding: 14px 18px;
+    background: var(--surface);
+    border-radius: var(--r-lg);
+    box-shadow: var(--shadow-1);
+    transition: box-shadow 0.2s var(--ease-out), transform 0.2s var(--ease-out);
+    position: relative;
+  }
+  .batch-item:hover { box-shadow: var(--shadow-2); }
+  .batch-item.done::before, .batch-item.processing::before, .batch-item.error::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 12px; bottom: 12px;
+    width: 4px;
+    border-radius: 0 4px 4px 0;
+  }
+  .batch-item.done::before      { background: var(--teal); }
+  .batch-item.processing::before { background: var(--yellow); animation: pulse-soft 1.4s ease-in-out infinite; }
+  .batch-item.error::before     { background: var(--coral); }
+  .batch-thumb {
+    width: 60px;
+    height: 60px;
+    border-radius: var(--r-md);
+    background: var(--ink-08);
+    overflow: hidden;
+  }
+  .batch-thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .batch-info { min-width: 0; }
+  .batch-name {
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: -0.012em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--ink);
+  }
+  .batch-meta {
+    font-size: 12px;
+    color: var(--ink-60);
+    margin-top: 3px;
+    font-family: var(--font-mono);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .batch-actions {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .batch-status {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    font-family: var(--font-mono);
+    padding: 6px 12px;
+    border-radius: var(--r-pill);
+    background: var(--ink-08);
+    color: var(--ink-60);
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .batch-item.done .batch-status   { background: var(--teal-bg); color: var(--ink-3); }
+  .batch-item.error .batch-status  { background: var(--coral-bg); color: #8E1E1E; }
+  .batch-item.processing .batch-status { background: var(--yellow-bg); color: var(--ink-2); }
+
+  .icon-btn {
+    width: 32px;
+    height: 32px;
+    border: none;
+    background: transparent;
+    border-radius: var(--r-sm);
+    color: var(--ink-60);
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    transition: background 0.15s var(--ease-out), color 0.15s var(--ease-out);
+  }
+  .icon-btn:hover:not(:disabled) { background: var(--ink-08); color: var(--ink); }
+  .icon-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+  .icon-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+  /* ============================================================ */
+  /*  CONTROLS BAR — colonne droite (visible quand photo loaded)   */
+  /* ============================================================ */
+  .controls-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 4px 0 4px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--ink-12) transparent;
+  }
+  .controls-bar::-webkit-scrollbar { width: 6px; }
+  .controls-bar::-webkit-scrollbar-thumb { background: var(--ink-12); border-radius: 3px; }
+
+  .control-card {
+    background: var(--surface);
+    border-radius: var(--r-xl);
+    padding: 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    box-shadow: var(--shadow-1);
+    position: relative;
+  }
+  .control-card-title {
+    font-family: var(--font-serif);
+    font-size: 22px;
+    font-weight: 400;
+    letter-spacing: -0.022em;
+    color: var(--ink);
+    line-height: 1;
+  }
+  .control-card-divider {
+    height: 1px;
+    background: var(--ink-08);
+    margin: 0 -4px;
+  }
+  .quick-control-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px 12px;
+  }
+  .quick-control { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+  .quick-control-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .quick-control-label {
+    color: var(--ink);
+    font-size: 13.5px;
+    font-weight: 600;
+    letter-spacing: -0.012em;
+    white-space: nowrap;
+  }
+  .quick-control-value {
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    padding: 3px 9px;
+    background: var(--ink-08);
+    border-radius: var(--r-xs);
+  }
+  .quick-control-help {
+    font-size: 12px;
+    color: var(--ink-60);
+    line-height: 1.5;
+    letter-spacing: -0.003em;
+  }
+  .quick-control-help b { color: var(--ink); font-weight: 600; }
+
+  /* La controls-bar n'apparaît qu'après l'upload */
+  .controls-bar {
+    transition: opacity 0.35s var(--ease-out), transform 0.4s var(--ease-out);
+  }
+  body:not(.photo-loaded) .controls-bar {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateX(30px);
+    overflow: hidden;
+  }
+  body:not(.photo-loaded) .action-bar {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(8px);
+  }
+  .action-bar {
+    transition: opacity 0.35s var(--ease-out), transform 0.35s var(--ease-out);
+  }
+
+  /* ============================================================ */
+  /*  ACTION BAR — barre du bas (info + boutons d'action)          */
+  /* ============================================================ */
+  .action-bar {
+    flex-shrink: 0;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 24px;
+    padding: 16px 22px;
+    background: var(--surface);
+    border-radius: var(--r-xl);
+    box-shadow: var(--shadow-1);
+    position: relative;
+  }
+  .action-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .action-info.hidden { display: none; }
+  .action-info-name {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    letter-spacing: -0.012em;
+  }
+  .action-info-name.hidden { display: none; }
+  .action-info-meta {
+    font-size: 12.5px;
+    color: var(--ink-60);
+    font-family: var(--font-mono);
+    letter-spacing: -0.005em;
+    margin-top: 2px;
+  }
+  .action-info-meta.hidden { display: none; }
+
+  /* Progress bar (mode batch en cours) */
+  .batch-progress {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    flex: 1;
+  }
+  .batch-progress.hidden { display: none; }
+  .batch-progress-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 12.5px;
+    color: var(--ink-60);
+    letter-spacing: -0.005em;
+  }
+  .batch-progress-line strong {
+    color: var(--ink);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    font-family: var(--font-mono);
+  }
+  .progress-pct {
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .batch-progress-bar {
+    height: 6px;
+    background: var(--ink-08);
+    border-radius: var(--r-pill);
+    overflow: hidden;
+  }
+  .batch-progress-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--grad-rainbow);
+    border-radius: inherit;
+    transition: width 0.35s var(--ease-out);
+    box-shadow: 0 0 10px rgba(255, 217, 61, 0.5);
+  }
+
+  .action-buttons {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .action-mode-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .action-mode-group.hidden { display: none; }
+
+  /* ============================================================ */
+  /*  BUTTONS                                                      */
+  /* ============================================================ */
+  .btn {
+    border: none;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    padding: 10px 16px;
+    border-radius: var(--r-md);
+    transition:
+      background 0.18s var(--ease-out),
+      color 0.18s var(--ease-out),
+      transform 0.15s var(--ease-out),
+      box-shadow 0.18s var(--ease-out);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+    line-height: 1.2;
+    letter-spacing: -0.005em;
+  }
+  .btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .btn:active:not(:disabled) { transform: scale(0.97); }
+  .btn.hidden { display: none; }
+
+  .btn-primary {
+    background: var(--ink);
+    color: var(--bg);
+    padding: 12px 22px;
+    font-weight: 600;
+    font-size: 13.5px;
+    box-shadow: 0 6px 16px -4px rgba(26, 20, 16, 0.32);
+  }
+  .btn-primary:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 10px 24px -6px rgba(26, 20, 16, 0.42);
+  }
+  .btn-primary:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+
+  .btn-secondary {
+    background: var(--surface);
+    border: 1px solid var(--ink-12);
+    color: var(--ink);
+  }
+  .btn-secondary:hover:not(:disabled) {
+    background: var(--ink-04);
+    border-color: var(--ink-25);
+  }
+  .btn-secondary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .btn-ghost {
+    background: transparent;
+    color: var(--ink-60);
+    padding: 10px 14px;
+  }
+  .btn-ghost:hover:not(:disabled) {
+    color: var(--ink);
+    background: var(--ink-04);
+  }
+  .btn-ghost:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .btn-danger {
+    background: transparent;
+    color: var(--coral);
+    border: 1px solid rgba(255, 107, 107, 0.35);
+  }
+  .btn-danger:hover:not(:disabled) {
+    background: var(--coral-bg);
+    border-color: var(--coral);
+  }
+  .btn-spin { animation: btn-spin-anim 0.9s linear infinite; transform-origin: center; }
+  @keyframes btn-spin-anim { to { transform: rotate(360deg); } }
+
+  .kbd {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    background: rgba(255, 247, 238, 0.18);
+    border: 1px solid rgba(255, 247, 238, 0.25);
+    padding: 2px 7px;
+    border-radius: var(--r-xs);
+    color: var(--bg);
+    font-weight: 600;
+    margin-left: 6px;
+    letter-spacing: 0;
+  }
+  /* kbd dans un btn-secondary (couleur ink claire) */
+  .btn-secondary .kbd, .btn-ghost .kbd, .btn-danger .kbd {
+    background: var(--ink-08);
+    border-color: var(--ink-12);
+    color: var(--ink);
+  }
+
+  /* ============================================================ */
+  /*  TOGGLES / SLIDERS / SEGMENTED                                */
+  /* ============================================================ */
+  .toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .toggle input { display: none; }
+  .toggle-track {
+    width: 44px;
+    height: 26px;
+    background: var(--ink-12);
+    border: none;
+    border-radius: var(--r-pill);
+    position: relative;
+    transition: background 0.22s var(--ease-out);
+    flex-shrink: 0;
+  }
+  .toggle-track::after {
+    content: '';
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 20px;
+    height: 20px;
+    background: var(--surface);
+    border-radius: 50%;
+    transition: transform 0.22s var(--ease-out);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+  }
+  .toggle input:checked + .toggle-track {
+    background: var(--ink);
+  }
+  .toggle input:checked + .toggle-track::after {
+    transform: translateX(18px);
+    background: var(--bg);
+  }
+  .toggle-mini .toggle-track { width: 40px; height: 24px; }
+  .toggle-mini .toggle-track::after { width: 18px; height: 18px; }
+  .toggle-mini input:checked + .toggle-track::after { transform: translateX(16px); }
+
+  /* Range slider — track coral progressif */
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 5px;
+    background: linear-gradient(90deg,
+      var(--coral) 0%,
+      var(--coral) var(--slider-value, 50%),
+      var(--ink-08) var(--slider-value, 50%),
+      var(--ink-08) 100%);
+    border-radius: var(--r-pill);
+    outline: none;
+    cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 18px;
+    height: 18px;
+    background: var(--surface);
+    border-radius: 50%;
+    cursor: pointer;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22), 0 0 0 1px var(--ink-12);
+    border: none;
+    transition: transform 0.12s var(--ease-out), box-shadow 0.18s var(--ease-out);
+  }
+  input[type="range"]::-webkit-slider-thumb:hover {
+    transform: scale(1.12);
+    box-shadow: 0 4px 10px rgba(255, 107, 107, 0.32), 0 0 0 1px var(--coral);
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 18px;
+    height: 18px;
+    background: var(--surface);
+    border-radius: 50%;
+    cursor: pointer;
+    border: none;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22), 0 0 0 1px var(--ink-12);
+  }
+  input[type="range"]:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* Segmented — pill blanc avec dark actif */
+  .segmented {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    background: var(--ink-04);
+    border: 1px solid var(--ink-08);
+    border-radius: var(--r-md);
+    padding: 3px;
+    gap: 0;
+  }
+  .segmented input[type="radio"] { display: none; }
+  .segmented label {
+    text-align: center;
+    padding: 7px 10px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.18s var(--ease-out), color 0.18s var(--ease-out);
+    color: var(--ink-60);
+    user-select: none;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    letter-spacing: -0.005em;
+    font-family: var(--font-mono);
+    text-transform: uppercase;
+    font-weight: 600;
+    font-size: 11.5px;
+    letter-spacing: 0.04em;
+  }
+  .segmented label:hover { color: var(--ink); }
+  .segmented input[type="radio"]:checked + label {
+    background: var(--ink);
+    color: var(--bg);
+    box-shadow: 0 2px 6px -2px rgba(26, 20, 16, 0.35);
+  }
+  .segmented.device input[value="gpu"]:checked + label {
+    background: linear-gradient(135deg, var(--teal), var(--purple));
+    color: #fff;
+    box-shadow: 0 2px 8px -2px rgba(78, 205, 196, 0.5);
+  }
+
+  /* ============================================================ */
+  /*  TOAST                                                        */
+  /* ============================================================ */
+  .toast {
+    position: fixed;
+    bottom: 32px;
+    left: 50%;
+    transform: translateX(-50%) translateY(120px);
+    background: var(--ink);
+    color: var(--bg);
+    padding: 14px 20px 14px 16px;
+    border-radius: var(--r-md);
+    font-size: 13.5px;
+    font-weight: 500;
+    letter-spacing: -0.005em;
+    box-shadow: var(--shadow-3);
+    transition: transform 0.4s var(--ease-out), opacity 0.3s var(--ease-out);
+    opacity: 0;
+    z-index: 200;
+    max-width: 90vw;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+  }
+  .toast.visible {
+    transform: translateX(-50%) translateY(0);
+    opacity: 1;
+  }
+  .toast-icon {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    color: var(--bg);
+  }
+  .toast.error .toast-icon { color: var(--coral); }
+  .toast.success .toast-icon { color: var(--teal); }
+  .toast-message { color: var(--bg); line-height: 1.3; }
+  .toast.error   { background: linear-gradient(135deg, #2A1410, #1A1410); border-left: 4px solid var(--coral); padding-left: 14px; }
+  .toast.success { background: linear-gradient(135deg, #0E2A22, #1A1410); border-left: 4px solid var(--teal);  padding-left: 14px; }
+
+  /* ============================================================ */
+  /*  THEME TOGGLE (sun / moon)                                    */
+  /* ============================================================ */
+  .theme-toggle {
+    width: 38px; height: 38px;
+    border-radius: var(--r-pill);
+    background: var(--surface);
+    border: 1px solid var(--ink-08);
+    color: var(--ink-60);
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    transition: background 0.2s var(--ease-out), color 0.2s var(--ease-out), transform 0.4s var(--ease-out), border-color 0.2s var(--ease-out);
+    box-shadow: var(--shadow-1);
+    position: relative;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .theme-toggle:hover {
+    background: var(--ink-04);
+    color: var(--ink);
+    border-color: var(--ink-12);
+    transform: rotate(15deg);
+  }
+  .theme-toggle:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+  .theme-icon {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    transition: opacity 0.3s var(--ease-out), transform 0.4s var(--ease-out);
+  }
+  /* Mode clair : afficher la lune (indique l'action future) */
+  .theme-icon-sun  { opacity: 0; transform: rotate(-90deg) scale(0.5); }
+  .theme-icon-moon { opacity: 1; transform: rotate(0deg) scale(1); }
+  /* Mode sombre : afficher le soleil */
+  [data-theme="dark"] .theme-icon-sun  { opacity: 1; transform: rotate(0deg) scale(1); }
+  [data-theme="dark"] .theme-icon-moon { opacity: 0; transform: rotate(90deg) scale(0.5); }
+
+  /* ============================================================ */
+  /*  DARK MODE — overrides via [data-theme="dark"]                */
+  /* ============================================================ */
+  [data-theme="dark"] {
+    /* Surfaces — warm dark inverted */
+    --bg:        #14100A;
+    --bg-soft:   #1A150F;
+    --surface:   #221A14;
+    --ink:       #FFF7EE;   /* texte = ancien fond cream */
+    --ink-2:     #FFE5A8;
+    --ink-3:     #B9F0EA;
+
+    /* Opacités d'encre (ink est cream, on inverse) */
+    --ink-90:    rgba(255, 247, 238, 0.92);
+    --ink-70:    rgba(255, 247, 238, 0.72);
+    --ink-60:    rgba(255, 247, 238, 0.6);
+    --ink-40:    rgba(255, 247, 238, 0.4);
+    --ink-25:    rgba(255, 247, 238, 0.25);
+    --ink-12:    rgba(255, 247, 238, 0.14);
+    --ink-08:    rgba(255, 247, 238, 0.08);
+    --ink-04:    rgba(255, 247, 238, 0.05);
+
+    /* Accents — légèrement adoucis pour le dark */
+    --coral:     #FF7B7B;
+    --coral-bg:  rgba(255, 107, 107, 0.18);
+    --yellow:    #FFE066;
+    --yellow-bg: rgba(255, 217, 61, 0.18);
+    --teal:      #5FDDD4;
+    --teal-bg:   rgba(78, 205, 196, 0.18);
+    --purple:    #B57FFF;
+    --purple-bg: rgba(157, 92, 255, 0.18);
+
+    /* Shadows plus profondes en dark */
+    --shadow-1: 0 1px 3px rgba(0, 0, 0, 0.4);
+    --shadow-2: 0 4px 14px -4px rgba(0, 0, 0, 0.5);
+    --shadow-3: 0 12px 36px -8px rgba(0, 0, 0, 0.6);
+    --shadow-lift: 0 18px 44px -12px rgba(0, 0, 0, 0.7);
+  }
+
+  /* Dark mode : ajustements ciblés */
+  [data-theme="dark"] body { background: var(--bg); }
+
+  /* Hero block en dark mode — garde sa personnalité sombre, mais
+     comme le reste est déjà sombre, on amplifie le swirl pour qu'il
+     reste l'élément focal. Le texte est FORCÉ en cream (--ink en dark
+     = cream) sinon il devient dark sur dark. */
+  [data-theme="dark"] .hero-block {
+    background: linear-gradient(135deg, #1F1812 0%, #2A1F15 100%);
+    border: 1px solid var(--ink-08);
+    color: var(--ink);
+  }
+  [data-theme="dark"] .hero-block .h1 { color: var(--ink); }
+  [data-theme="dark"] .hero-kbds .kbd { color: var(--ink); }
+  [data-theme="dark"] .hero-swirl { opacity: 0.7; filter: blur(50px); }
+
+  /* Status pill en dark mode : cream pill sur fond dark (inversion) */
+  [data-theme="dark"] .status-pill,
+  [data-theme="dark"] .status-chip {
+    background: var(--ink);
+    color: var(--bg);
+  }
+  [data-theme="dark"] .status-dot { background: var(--bg); }
+  [data-theme="dark"] .status-dot.ready   { background: var(--teal); }
+  [data-theme="dark"] .status-dot.loading { background: var(--yellow); }
+
+  /* Nav pills en dark mode : surface dark + actif cream */
+  [data-theme="dark"] .nav,
+  [data-theme="dark"] .topbar-tabs {
+    background: var(--surface);
+    border-color: var(--ink-08);
+  }
+  [data-theme="dark"] .tab.active,
+  [data-theme="dark"] .nav-btn.active {
+    background: var(--ink);
+    color: var(--bg);
+  }
+  [data-theme="dark"] .tab.active .tab-count {
+    background: rgba(20, 16, 10, 0.18);
+    color: var(--bg);
+  }
+
+  /* Boutons */
+  [data-theme="dark"] .btn-primary {
+    background: var(--ink);
+    color: var(--bg);
+    box-shadow: 0 6px 16px -4px rgba(0, 0, 0, 0.55);
+  }
+  [data-theme="dark"] .btn-primary:hover:not(:disabled) {
+    box-shadow: 0 12px 28px -6px rgba(0, 0, 0, 0.7);
+  }
+  [data-theme="dark"] .drop-btn-pill {
+    background: var(--ink);
+    color: var(--bg);
+  }
+  [data-theme="dark"] .hero-cta {
+    background: var(--ink);
+    color: var(--bg);
+  }
+  [data-theme="dark"] .hero-cta:hover {
+    box-shadow: 0 12px 30px -8px rgba(255, 247, 238, 0.25);
+  }
+
+  /* Toggle — dark = thumb dark sur track cream actif */
+  [data-theme="dark"] .toggle-track { background: var(--ink-12); }
+  [data-theme="dark"] .toggle-track::after { background: var(--ink); box-shadow: 0 1px 4px rgba(0,0,0,0.4); }
+  [data-theme="dark"] .toggle input:checked + .toggle-track { background: var(--ink); }
+  [data-theme="dark"] .toggle input:checked + .toggle-track::after { background: var(--bg); }
+
+  /* Segmented — actif cream sur dark */
+  [data-theme="dark"] .segmented {
+    background: var(--ink-04);
+    border-color: var(--ink-08);
+  }
+  [data-theme="dark"] .segmented input[type="radio"]:checked + label {
+    background: var(--ink);
+    color: var(--bg);
+    box-shadow: 0 2px 6px -2px rgba(0, 0, 0, 0.45);
+  }
+
+  /* Slider range — track conservé en coral */
+  [data-theme="dark"] input[type="range"] {
+    background: linear-gradient(90deg,
+      var(--coral) 0%,
+      var(--coral) var(--slider-value, 50%),
+      var(--ink-08) var(--slider-value, 50%),
+      var(--ink-08) 100%);
+  }
+  [data-theme="dark"] input[type="range"]::-webkit-slider-thumb {
+    background: var(--ink);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--ink-12);
+  }
+  [data-theme="dark"] input[type="range"]::-moz-range-thumb {
+    background: var(--ink);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--ink-12);
+  }
+
+  /* Drop block + dropzone (batch) en dark */
+  [data-theme="dark"] .drop-block,
+  [data-theme="dark"] .dropzone {
+    border-color: var(--ink-12);
+  }
+  [data-theme="dark"] .drop-block { background: var(--surface); }
+  [data-theme="dark"] .hero.dragover .drop-block,
+  [data-theme="dark"] .dropzone.dragover,
+  [data-theme="dark"] .dropzone:hover {
+    background: var(--bg-soft);
+    border-color: var(--coral);
+  }
+
+  /* Batch items en dark */
+  [data-theme="dark"] .batch-thumb { background: var(--ink-08); }
+
+  /* Comparison divider — déjà sur fond dark, on amplifie le glow */
+  [data-theme="dark"] .comparison-divider {
+    box-shadow:
+      0 0 0 1px rgba(0, 0, 0, 0.5),
+      0 0 18px rgba(255, 217, 61, 0.55);
+  }
+
+  /* Theme toggle button — en dark, fond surface */
+  [data-theme="dark"] .theme-toggle {
+    background: var(--surface);
+    border-color: var(--ink-08);
+    color: var(--ink-60);
+  }
+  [data-theme="dark"] .theme-toggle:hover {
+    background: var(--ink-08);
+    color: var(--ink);
+    border-color: var(--ink-25);
+  }
+
+  /* Scrollbars en dark */
+  [data-theme="dark"] .controls-bar::-webkit-scrollbar-thumb,
+  [data-theme="dark"] .batch-list::-webkit-scrollbar-thumb { background: var(--ink-12); }
+  [data-theme="dark"] .batch-list::-webkit-scrollbar-thumb:hover { background: var(--ink-25); }
+
+  /* Toast — inversé en dark : cream surface */
+  [data-theme="dark"] .toast {
+    background: var(--ink);
+    color: var(--bg);
+  }
+  [data-theme="dark"] .toast-message { color: var(--bg); }
+  [data-theme="dark"] .toast-icon    { color: var(--bg); }
+  [data-theme="dark"] .toast.error   { background: linear-gradient(135deg, #FFE0DC, var(--ink)); border-left-color: var(--coral); }
+  [data-theme="dark"] .toast.success { background: linear-gradient(135deg, #DCFAF5, var(--ink)); border-left-color: var(--teal); }
+
+  /* Le logo sur le bouton gradient reste blanc dans les 2 modes (le filter
+     est déjà sur .logo-img — pas besoin d'override). */
+
+  /* Transitions douces lors du switch de thème */
+  body, .control-card, .action-bar, .batch-item, .drop-block, .dropzone,
+  .nav, .topbar-tabs, .status-pill, .status-chip, .theme-toggle, .btn,
+  .toggle-track, .toggle-track::after, .segmented, .segmented label {
+    transition-property: background, color, border-color, box-shadow, transform;
+    transition-duration: 0.3s;
+    transition-timing-function: var(--ease-out);
+  }
+
+  /* ============================================================ */
+  /*  UTILS                                                        */
+  /* ============================================================ */
+  .hidden { display: none !important; }
+
+  /* ============================================================ */
+  /*  RESPONSIVE                                                   */
+  /* ============================================================ */
+  @media (max-width: 1100px) {
+    .app { padding: 0 16px 16px; }
+    .bento {
+      grid-template-columns: repeat(2, 1fr);
+      grid-template-rows: auto;
+    }
+    .hero-block { grid-column: span 2; grid-row: auto; padding: 28px; }
+    .drop-block, .stats-block { grid-column: span 2; }
+    .topbar { padding: 0 18px; }
+  }
+  @media (max-width: 980px) {
+    .app {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr) auto auto;
+      grid-template-areas: "canvas" "controls" "actions";
+    }
+    body.photo-loaded .app { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .controls-bar { max-height: 40vh; padding: 0; }
+    body:not(.photo-loaded) .controls-bar { display: none; }
+  }
+  @media (max-width: 640px) {
+    .topbar { height: 64px; padding: 0 14px; }
+    .brand-row { display: none; }
+    .bento { grid-template-columns: 1fr; }
+    .hero-block, .drop-block, .stats-block { grid-column: auto; }
+    .drop-block { flex-direction: column; gap: 14px; align-items: flex-start; padding: 20px; }
+    .nav { padding: 3px; }
+    .tab, .nav-btn { padding: 7px 12px; font-size: 12.5px; }
+    .action-bar { padding: 14px; gap: 12px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ============================================================ -->
+<!-- TOPBAR                                                       -->
+<!-- ============================================================ -->
+<header class="topbar">
+  <div class="logo-wrap" title="Noqta Enhancer">
+    <div class="logo-star" aria-hidden="true">
+      <img src="/Logo.svg" alt="" class="logo-img" />
+    </div>
+    <div class="brand-row">
+      <span class="brand">Noqta</span>
+      <span class="brand-slash">/</span>
+      <span class="brand-sub">Enhancer</span>
+    </div>
+  </div>
+
+  <nav class="nav topbar-tabs" role="tablist">
+    <button class="nav-btn tab active" id="tabSingle" role="tab">Photo unique</button>
+    <button class="nav-btn tab" id="tabBatch" role="tab">
+      Lot <span class="tab-count" id="batchCount">0</span>
+    </button>
+  </nav>
+
+  <div class="topbar-status status-group">
+    <button class="theme-toggle" id="themeToggle" type="button" title="Basculer mode clair/sombre" aria-label="Basculer mode clair/sombre">
+      <!-- Sun (visible en mode sombre, indique l'action pour passer au clair) -->
+      <svg class="theme-icon theme-icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="4"/>
+        <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+      </svg>
+      <!-- Moon (visible en mode clair, indique l'action pour passer au sombre) -->
+      <svg class="theme-icon theme-icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+      </svg>
+    </button>
+    <span class="status-pill status-chip">
+      <span class="status-dot" id="statusDot"></span>
+      <span id="statusText">Initialisation</span>
+    </span>
+  </div>
+</header>
+
+<!-- ============================================================ -->
+<!-- APP                                                          -->
+<!-- ============================================================ -->
+<main class="app">
+
+  <!-- ============================================================ -->
+  <!-- SINGLE CANVAS                                                -->
+  <!-- ============================================================ -->
+  <section class="canvas" id="canvasSingle">
+    <div class="canvas-body" id="canvasBodySingle">
+
+      <!-- HERO BENTO (visible quand pas de photo) -->
+      <div class="hero" id="dropzone">
+        <div class="bento">
+
+          <!-- Hero block — dark + swirl + CTA -->
+          <div class="block hero-block">
+            <div class="hero-swirl"></div>
+            <div class="hero-eyebrow">
+              <span class="hero-eyebrow-dot"></span>
+              <span>IA locale · 100 % privée</span>
+            </div>
+            <h1 class="h1">
+              Redonnez<br>
+              vie à vos <em class="h1-em">photos</em>
+            </h1>
+            <p class="hero-p">
+              Glissez une photo, l'IA répare les détails, ravive les couleurs et sublime les visages. Vos pixels ne quittent jamais votre machine.
+            </p>
+            <div class="hero-cta-row">
+              <button class="hero-cta" type="button" aria-label="Choisir une photo">
+                Choisir une photo
+                <span class="hero-cta-arrow">→</span>
+              </button>
+              <div class="hero-kbds">
+                <span class="kbd">Ctrl</span>
+                <span class="kbd">V</span>
+                <span class="hero-kbd-lab">pour coller</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 01 · Visage (coral) -->
+          <button type="button" class="block face-bg hero-card" data-preset="blurry_selfie" data-card="faces">
+            <div class="block-top-row">
+              <span class="feat-tag">01 · Visage</span>
+              <span class="feat-plus">+</span>
+            </div>
+            <div class="face-vis">
+              <svg width="80" height="80" viewBox="0 0 100 100" fill="none" aria-hidden="true">
+                <circle cx="50" cy="38" r="20" stroke="#FFF1ED" stroke-width="2.5"/>
+                <circle cx="42" cy="36" r="2" fill="#FFF1ED"/>
+                <circle cx="58" cy="36" r="2" fill="#FFF1ED"/>
+                <path d="M40 46c4 4 16 4 20 0" stroke="#FFF1ED" stroke-width="2.5" stroke-linecap="round"/>
+                <path d="M20 88c5-14 18-22 30-22s25 8 30 22" stroke="#FFF1ED" stroke-width="2.5" stroke-linecap="round"/>
+                <path d="M75 22 L80 17 M82 30 L88 30 M74 12 L78 8" stroke="#FFF1ED" stroke-width="1.5" stroke-linecap="round"/>
+              </svg>
+            </div>
+            <div class="block-title">Améliorer un visage</div>
+            <div class="block-desc">Yeux, peau, cheveux restaurés</div>
+          </button>
+
+          <!-- Card 02 · Couleur (yellow) -->
+          <button type="button" class="block color-bg hero-card" data-preset="bw_photo" data-card="colorize">
+            <div class="block-top-row">
+              <span class="feat-tag">02 · Couleur</span>
+              <span class="feat-plus">+</span>
+            </div>
+            <div class="swatch-row">
+              <span class="swatch" style="background:#3A2A05"></span>
+              <span class="swatch" style="background:#888"></span>
+              <span class="swatch" style="background:#D9D9D9"></span>
+              <span class="swatch-arrow">→</span>
+              <span class="swatch" style="background:#FF6B6B"></span>
+              <span class="swatch" style="background:#4ECDC4"></span>
+              <span class="swatch" style="background:#9D5CFF"></span>
+            </div>
+            <div class="block-title">Coloriser N&amp;B</div>
+            <div class="block-desc">Teintes naturelles &amp; fidèles</div>
+          </button>
+
+          <!-- Drop block (span 2 cols) -->
+          <div class="block drop-block">
+            <div class="drop-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="#3A2A05" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+            </div>
+            <div class="drop-text">
+              <div class="drop-title">Glissez vos photos ici</div>
+              <div class="drop-sub">JPG · PNG · WebP · ou collez avec <span class="kbd-inline">Ctrl+V</span></div>
+            </div>
+            <span class="drop-btn-pill">Parcourir →</span>
+          </div>
+
+          <!-- Card 03 · Paysage (teal) -->
+          <button type="button" class="block land-bg hero-card" data-preset="landscape" data-card="landscape">
+            <div class="block-top-row">
+              <span class="feat-tag">03 · Paysage</span>
+              <span class="feat-plus">+</span>
+            </div>
+            <div class="land-vis">
+              <svg width="100%" height="60" viewBox="0 0 140 60" preserveAspectRatio="none" aria-hidden="true">
+                <circle cx="115" cy="14" r="7" fill="#063F3A"/>
+                <path d="M0 50 L30 28 L55 42 L80 22 L105 38 L140 18 L140 60 L0 60 Z" fill="#063F3A" opacity="0.35"/>
+                <path d="M0 56 L25 42 L50 50 L80 36 L110 46 L140 30 L140 60 L0 60 Z" fill="#063F3A"/>
+              </svg>
+            </div>
+            <div class="block-title">Restaurer un paysage</div>
+            <div class="block-desc">Détails · netteté · textures</div>
+          </button>
+
+          <!-- Card 04 · Boost (purple) -->
+          <button type="button" class="block boost-bg hero-card" data-preset="max_quality" data-card="max">
+            <div class="block-top-row">
+              <span class="feat-tag">04 · Boost</span>
+              <span class="feat-plus">+</span>
+            </div>
+            <div class="boost-vis">
+              <div class="boost-num">×4</div>
+              <div class="boost-sparks">
+                <span class="spark">✦</span>
+                <span class="spark">✦</span>
+                <span class="spark">✦</span>
+              </div>
+            </div>
+            <div class="block-title">Qualité maximale</div>
+            <div class="block-desc">Tous les boosts activés</div>
+          </button>
+
+          <!-- Stats block (span 2 cols) -->
+          <div class="block stats-block">
+            <div class="stat-col">
+              <div class="stat-num">3.2<span class="stat-unit">s</span></div>
+              <div class="stat-lab">Temps moyen / photo</div>
+            </div>
+            <div class="stat-sep"></div>
+            <div class="stat-col">
+              <div class="stat-num">100<span class="stat-unit">%</span></div>
+              <div class="stat-lab">Local · hors ligne</div>
+            </div>
+            <div class="stat-sep"></div>
+            <div class="stat-col">
+              <div class="stat-num">4<span class="stat-unit">k+</span></div>
+              <div class="stat-lab">Résolution de sortie</div>
+            </div>
+          </div>
+
+        </div>
+        <input type="file" id="fileInput" accept="image/*" />
+      </div>
+
+      <!-- COMPARISON (visible quand photo chargée) -->
+      <div class="comparison" id="comparison">
+        <div class="comparison-stage" id="stage">
+          <img class="comparison-image" id="imgBefore" alt="Avant" />
+          <img class="comparison-image comparison-image-after" id="imgAfter" alt="Après" />
+          <div class="comparison-divider" id="divider">
+            <div class="comparison-handle">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="9 18 3 12 9 6"/>
+                <polyline points="15 18 21 12 15 6"/>
+              </svg>
+            </div>
+          </div>
+        </div>
+        <div class="comparison-label before">Avant</div>
+        <div class="comparison-label after">Après</div>
+        <div class="comparison-hint" id="comparisonHint">
+          <span class="comparison-hint-dot"></span>
+          Amélioration en préparation…
+        </div>
+        <div class="loading-overlay" id="loading">
+          <div class="spinner"></div>
+          <div class="loading-text" id="loadingText">Amélioration…</div>
+          <div class="loading-sub" id="loadingSub">Premier lancement : téléchargement des modèles (~400 Mo)</div>
+        </div>
+      </div>
+
+      <!-- Zoom toolbar -->
+      <div class="zoom-toolbar" id="zoomToolbar" aria-label="Zoom">
+        <button class="zoom-btn" id="zoomOut" title="Zoom arrière (−)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+        </button>
+        <span class="zoom-level" id="zoomLevel">100%</span>
+        <button class="zoom-btn" id="zoomIn" title="Zoom avant (+)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="12" y1="5" x2="12" y2="19"/>
+            <line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+        </button>
+        <span class="zoom-sep"></span>
+        <button class="zoom-btn" id="zoomFit" title="Ajuster à l'écran">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="4 9 4 4 9 4"/>
+            <polyline points="20 9 20 4 15 4"/>
+            <polyline points="4 15 4 20 9 20"/>
+            <polyline points="20 15 20 20 15 20"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- BATCH CANVAS                                                 -->
+  <!-- ============================================================ -->
+  <section class="canvas hidden" id="canvasBatch">
+    <div class="canvas-body" id="canvasBodyBatch">
+      <div class="dropzone" id="dropzoneBatch">
+        <div class="dropzone-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="7" height="7" rx="1.6"/>
+            <rect x="14" y="3" width="7" height="7" rx="1.6"/>
+            <rect x="14" y="14" width="7" height="7" rx="1.6"/>
+            <rect x="3" y="14" width="7" height="7" rx="1.6"/>
+          </svg>
+        </div>
+        <div>
+          <div class="dropzone-title">Ajoutez plusieurs <em>photos</em></div>
+          <div class="dropzone-hint">glissez-les ici, ou cliquez pour en sélectionner plusieurs</div>
+        </div>
+        <input type="file" id="fileInputBatch" accept="image/*" multiple />
+      </div>
+      <div class="batch-list hidden" id="batchList"></div>
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- CONTROLS BAR — paramètres dans 2 cartes blanches              -->
+  <!-- ============================================================ -->
+  <div class="controls-bar" id="controlsBar">
+
+    <!-- Hidden state pour JS : preset / format / quality (forcés par JS) -->
+    <div hidden aria-hidden="true">
+      <select id="preset">
+        <option value="custom">Personnalisé</option>
+        <option value="bw_photo">Photo noir &amp; blanc</option>
+        <option value="old_photo">Vieille photo abîmée</option>
+        <option value="blurry_selfie">Selfie ou portrait flou</option>
+        <option value="group_photo">Photo de groupe</option>
+        <option value="landscape">Paysage ou objet</option>
+        <option value="max_quality">Qualité maximale</option>
+      </select>
+      <input type="radio" name="format" id="fmtJpeg" value="jpeg" checked />
+      <input type="radio" name="format" id="fmtPng" value="png" />
+      <input type="radio" name="quality" id="qFast" value="balanced" />
+      <input type="radio" name="quality" id="qHigh" value="high" checked />
+    </div>
+
+    <!-- Carte 1 : Améliorations -->
+    <div class="control-card">
+      <div class="control-card-title">Améliorations</div>
+
+      <div class="quick-control" title="Restaure yeux, peau, cheveux. Désactive pour paysages et objets.">
+        <div class="quick-control-row">
+          <span class="quick-control-label">Visages</span>
+          <label class="toggle toggle-mini">
+            <input type="checkbox" id="enhanceFace" checked />
+            <span class="toggle-track"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="quick-control" id="fidelityControl">
+        <div class="quick-control-row">
+          <span class="quick-control-label">Fidélité visage</span>
+          <span class="quick-control-value" id="fidelityValue">0.5</span>
+        </div>
+        <input type="range" id="fidelity" min="0" max="1" step="0.1" value="0.5" />
+        <span class="quick-control-help">Bas = visage ré-imaginé · Haut = fidèle à l'original.</span>
+      </div>
+
+      <div class="control-card-divider"></div>
+
+      <div class="quick-control" title="Pour les photos N&amp;B / sépia / anciennes (~135 Mo au 1er usage).">
+        <div class="quick-control-row">
+          <span class="quick-control-label">Couleur</span>
+          <label class="toggle toggle-mini">
+            <input type="checkbox" id="colorize" />
+            <span class="toggle-track"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="quick-control">
+        <div class="quick-control-row">
+          <span class="quick-control-label">Détails &amp; textures</span>
+          <span class="quick-control-value" id="detailValue">0.0</span>
+        </div>
+        <input type="range" id="detailBoost" min="0" max="1" step="0.05" value="0" />
+        <span class="quick-control-help">Texture sur vêtements, cheveux, fond. Visages protégés.</span>
+      </div>
+    </div>
+
+    <!-- Carte 2 : Sortie -->
+    <div class="control-card">
+      <div class="control-card-title">Sortie</div>
+      <div class="quick-control-grid">
+        <div class="quick-control" title="×4 = quadruple les pixels, beaucoup plus lent">
+          <span class="quick-control-label">Taille</span>
+          <div class="segmented segmented-mini">
+            <input type="radio" name="scale" id="scale2" value="2" checked />
+            <label for="scale2">×2</label>
+            <input type="radio" name="scale" id="scale4" value="4" />
+            <label for="scale4">×4</label>
+          </div>
+        </div>
+        <div class="quick-control" title="GPU = beaucoup plus rapide (Vulkan, fallback CPU silencieux)">
+          <span class="quick-control-label">Mode</span>
+          <div class="segmented segmented-mini device">
+            <input type="radio" name="device" id="devCpu" value="cpu" />
+            <label for="devCpu">CPU</label>
+            <input type="radio" name="device" id="devGpu" value="gpu" checked />
+            <label for="devGpu">GPU</label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ============================================================ -->
+  <!-- ACTION BAR — barre d'action globale (info + boutons)         -->
+  <!-- ============================================================ -->
+  <div class="action-bar">
+    <div class="action-info">
+      <div class="action-info-name" id="toolbarInfo">Glissez une photo pour commencer</div>
+      <div class="action-info-meta" id="batchInfo">File vide</div>
+    </div>
+
+    <div class="batch-progress hidden" id="batchProgress">
+      <div class="batch-progress-line">
+        <span><strong id="batchProgressCount">0 / 0</strong> photos traitées</span>
+        <span class="progress-pct" id="batchProgressPct">0%</span>
+      </div>
+      <div class="batch-progress-bar">
+        <div class="batch-progress-fill" id="batchProgressFill"></div>
+      </div>
+    </div>
+
+    <div class="action-buttons">
+      <div class="action-mode-group" data-mode="single">
+        <button class="btn btn-ghost hidden" id="btnReset">Nouvelle photo</button>
+        <button class="btn btn-secondary hidden" id="btnDownload">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/>
+            <line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          Télécharger
+        </button>
+      </div>
+      <div class="action-mode-group hidden" data-mode="batch">
+        <button class="btn btn-ghost hidden" id="btnBatchClear">Vider</button>
+        <button class="btn btn-ghost hidden" id="btnBatchAdd">+ Ajouter</button>
+        <button class="btn btn-secondary hidden" id="btnBatchDownloadAll" title="Télécharger toutes les photos améliorées dans un ZIP">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/>
+            <line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          Tout télécharger
+        </button>
+        <button class="btn btn-danger hidden" id="btnBatchCancel">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="6" y="6" width="12" height="12" rx="1.5"/>
+          </svg>
+          Annuler
+        </button>
+        <button class="btn btn-primary hidden" id="btnBatchRun"></button>
+      </div>
+      <!-- Élément caché conservé pour le raccourci Ctrl+Enter (single mode) -->
+      <button id="btnEnhance" hidden aria-hidden="true" tabindex="-1"></button>
+    </div>
+  </div>
+
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  // ============================================================
+  // PRESETS
+  // ============================================================
+  const PRESETS = {
+    custom: null,
+    old_photo:     { scale: 4, enhance_face: true,  face_fidelity: 0.4, quality: 'high',     detail_boost: 0.55, colorize: false },
+    bw_photo:      { scale: 2, enhance_face: true,  face_fidelity: 0.5, quality: 'high',     detail_boost: 0.45, colorize: true  },
+    blurry_selfie: { scale: 2, enhance_face: true,  face_fidelity: 0.7, quality: 'balanced', detail_boost: 0.40, colorize: false },
+    group_photo:   { scale: 2, enhance_face: true,  face_fidelity: 0.6, quality: 'high',     detail_boost: 0.50, colorize: false },
+    landscape:     { scale: 2, enhance_face: false, face_fidelity: 0.5, quality: 'high',     detail_boost: 0.60, colorize: false },
+    max_quality:   { scale: 4, enhance_face: true,  face_fidelity: 0.5, quality: 'high',     detail_boost: 0.45, colorize: false },
+  };
+
+  const ZOOM_MIN = 1;
+  const ZOOM_MAX = 8;
+  const ZOOM_STEP = 1.25;
+
+  const $ = id => document.getElementById(id);
+
+  const tabSingle = $('tabSingle');
+  const tabBatch = $('tabBatch');
+  const canvasSingle = $('canvasSingle');
+  const canvasBatch = $('canvasBatch');
+  const batchCount = $('batchCount');
+
+  const dropzone = $('dropzone');
+  const fileInput = $('fileInput');
+  const comparison = $('comparison');
+  const stage = $('stage');
+  const imgBefore = $('imgBefore');
+  const imgAfter  = $('imgAfter');
+  const divider   = $('divider');
+  const loading   = $('loading');
+  const loadingText = $('loadingText');
+  const loadingSub  = $('loadingSub');
+  const btnDownload = $('btnDownload');
+  const btnReset    = $('btnReset');
+  const toolbarInfo = $('toolbarInfo');
+  const autoStatus  = null;   // l'élément a été retiré (loader plein écran utilisé partout)
+
+  const zoomToolbar = $('zoomToolbar');
+  const zoomLevel = $('zoomLevel');
+  const zoomInBtn  = $('zoomIn');
+  const zoomOutBtn = $('zoomOut');
+  const zoomFitBtn = $('zoomFit');
+
+  const dropzoneBatch  = $('dropzoneBatch');
+  const fileInputBatch = $('fileInputBatch');
+  const batchList = $('batchList');
+  const batchInfo = $('batchInfo');
+  const btnBatchClear = $('btnBatchClear');
+  const btnBatchAdd   = $('btnBatchAdd');
+
+  const presetSel = $('preset');
+  const fidelity  = $('fidelity');
+  const fidelityValue = $('fidelityValue');
+  const fidelityControl = $('fidelityControl');
+  const enhanceFace = $('enhanceFace');
+  const detailBoost = $('detailBoost');
+  const detailValue = $('detailValue');
+  const colorize    = $('colorize');
+  const btnEnhance  = $('btnEnhance');
+
+  const statusDot  = $('statusDot');
+  const statusText = $('statusText');
+  const toast      = $('toast');
+  const themeToggle = $('themeToggle');
+
+  // ============================================================
+  // THEME (clair / sombre) — l'init est faite dans <head> avant
+  // le render pour éviter le flash. Ici on branche juste le toggle.
+  // ============================================================
+  themeToggle.addEventListener('click', () => {
+    const current = document.documentElement.getAttribute('data-theme') || 'light';
+    const next = current === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    try { localStorage.setItem('noqta-theme', next); } catch {}
+  });
+
+  // Icônes SVG (plus propre que les emojis)
+  const ICON_SPARKLE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 L13.5 9 L19.5 10.5 L13.5 12 L12 18 L10.5 12 L4.5 10.5 L10.5 9 Z" fill="currentColor"/><path d="M19 4 L19.6 6 L21.6 6.6 L19.6 7.2 L19 9.2 L18.4 7.2 L16.4 6.6 L18.4 6 Z" fill="currentColor"/></svg>';
+  const ICON_SPINNER = '<svg class="btn-spin" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-opacity="0.25"/><path d="M21 12 a9 9 0 0 0 -9 -9"/></svg>';
+  const ICON_CHECK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+
+  // ============================================================
+  // ÉTAT
+  // ============================================================
+  let mode = 'single';
+  let originalFile = null;
+  let originalBlobUrl = null;
+  let resultBlobUrl = null;
+  let resultExt = 'jpg';
+  let isProcessing = false;
+  let cancelBatch = false;
+
+  let batchItems = [];
+
+  // Zoom & pan state
+  let zoom = 1;
+  let panX = 0;
+  let panY = 0;
+
+  // ============================================================
+  // HELPERS
+  // ============================================================
+  const TOAST_ICONS = {
+    info:    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>',
+    success: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
+    error:   '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>',
+  };
+  function showToast(msg, kind = 'info', duration = 3500) {
+    const icon = TOAST_ICONS[kind] || TOAST_ICONS.info;
+    toast.innerHTML = `<span class="toast-icon">${icon}</span><span class="toast-message"></span>`;
+    toast.querySelector('.toast-message').textContent = msg;
+    toast.classList.remove('error', 'success');
+    if (kind === 'error') toast.classList.add('error');
+    if (kind === 'success') toast.classList.add('success');
+    toast.classList.add('visible');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => toast.classList.remove('visible'), duration);
+  }
+
+  function setStatus(state, text) {
+    statusDot.className = 'status-dot ' + state;
+    statusText.textContent = text;
+  }
+
+  // (updateDeviceChip retiré : le chip device n'existe plus dans la topbar)
+
+  function formatSize(bytes) {
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(0) + ' Ko';
+    return (bytes / 1024 / 1024).toFixed(1) + ' Mo';
+  }
+
+  // Format de sortie détecté à l'upload : 'png' si l'image source a un canal
+  // alpha (transparence), 'jpeg' sinon. Mis à jour dans handleSingleFile.
+  let detectedOutputFormat = 'jpeg';
+
+  function getCurrentSettings() {
+    return {
+      scale: document.querySelector('input[name="scale"]:checked').value,
+      enhance_face: enhanceFace.checked,
+      // Quality est toujours en "high" — le rendu est meilleur, peu importe le choix utilisateur
+      quality: 'high',
+      face_fidelity: parseFloat(fidelity.value),
+      detail_boost: parseFloat(detailBoost.value),
+      colorize: colorize.checked,
+      use_gpu: document.querySelector('input[name="device"]:checked').value === 'gpu',
+      // Format auto : PNG si transparence détectée à l'upload, sinon JPG
+      output_format: detectedOutputFormat,
+    };
+  }
+
+  function applyPreset(name) {
+    const p = PRESETS[name];
+    if (!p) return;
+    document.querySelector(`input[name="scale"][value="${p.scale}"]`).checked = true;
+    enhanceFace.checked = p.enhance_face;
+    fidelity.value = p.face_fidelity;
+    document.querySelector(`input[name="quality"][value="${p.quality}"]`).checked = true;
+    detailBoost.value = p.detail_boost ?? 0;
+    colorize.checked = !!p.colorize;
+    syncControlsUI();
+  }
+
+  function syncControlsUI() {
+    fidelityValue.textContent = parseFloat(fidelity.value).toFixed(1);
+    detailValue.textContent = parseFloat(detailBoost.value).toFixed(2);
+    fidelity.disabled = !enhanceFace.checked;
+    fidelityControl.style.opacity = enhanceFace.checked ? 1 : 0.4;
+    // Met à jour le track progressif (coral fill jusqu'à la valeur)
+    fidelity.style.setProperty('--slider-value', `${parseFloat(fidelity.value) * 100}%`);
+    detailBoost.style.setProperty('--slider-value', `${parseFloat(detailBoost.value) * 100}%`);
+  }
+
+  function markCustom() { presetSel.value = 'custom'; }
+
+  // ============================================================
+  // HEALTH
+  // ============================================================
+  async function checkBackend() {
+    setStatus('loading', 'Connexion');
+    try {
+      const r = await fetch('/api/health');
+      const data = await r.json();
+      if (data.models_loaded) {
+        setStatus('ready', `Prêt · ${(data.device || 'cpu').toUpperCase()}`);
+      } else {
+        setStatus('loading', 'Préchargement');
+        fetch('/api/warmup', { method: 'POST' })
+          .then(r => r.json())
+          .then(() => fetch('/api/health'))
+          .then(r => r.json())
+          .then(d => setStatus('ready', `Prêt · ${(d.device || 'cpu').toUpperCase()}`))
+          .catch(() => setStatus('ready', 'Prêt'));
+      }
+    } catch {
+      setStatus('', 'Hors ligne');
+      showToast('Impossible de joindre le serveur. Lancez le backend.', 'error');
+    }
+  }
+  checkBackend();
+
+  // ============================================================
+  // TABS
+  // ============================================================
+  function switchMode(m) {
+    if (mode === m || isProcessing) return;
+    mode = m;
+    tabSingle.classList.toggle('active', m === 'single');
+    tabBatch.classList.toggle('active', m === 'batch');
+    canvasSingle.classList.toggle('hidden', m !== 'single');
+    canvasBatch.classList.toggle('hidden', m !== 'batch');
+    // Boutons d'action specifiques au mode (Reset/Download vs Clear/Add)
+    document.querySelectorAll('.action-mode-group').forEach(el => {
+      el.classList.toggle('hidden', el.dataset.mode !== m);
+    });
+    // Info textuelle : un seul des deux visible
+    toolbarInfo.classList.toggle('hidden', m !== 'single');
+    batchInfo.classList.toggle('hidden', m !== 'batch');
+    // Etat photo-loaded selon le contenu du tab actif
+    const hasContent = (m === 'single' && originalFile) || (m === 'batch' && batchItems.length > 0);
+    document.body.classList.toggle('photo-loaded', hasContent);
+    // Si on quitte le mode batch pendant un traitement, on cache la progress bar
+    if (m !== 'batch') hideBatchProgress();
+    updateBatchActionUI();
+    updateEnhanceButton();
+  }
+  tabSingle.addEventListener('click', () => switchMode('single'));
+  tabBatch.addEventListener('click', () => switchMode('batch'));
+
+  // Initialise la visibilité de l'info textuelle (batchInfo caché par défaut)
+  batchInfo.classList.add('hidden');
+
+  // (Le custom preset dropdown a été retiré : les hero cards pilotent
+  //  directement l'application des presets via dispatchEvent sur presetSel.)
+
+  // ============================================================
+  // SINGLE — drop / paste
+  // ============================================================
+  dropzone.addEventListener('click', () => fileInput.click());
+  dropzone.addEventListener('dragover', e => {
+    e.preventDefault();
+    dropzone.classList.add('dragover');
+  });
+  dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+  dropzone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropzone.classList.remove('dragover');
+    if (e.dataTransfer.files.length) handleSingleFile(e.dataTransfer.files[0]);
+  });
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files.length) handleSingleFile(fileInput.files[0]);
+  });
+
+  document.addEventListener('paste', e => {
+    if (mode !== 'single') return;
+    const item = [...(e.clipboardData?.items || [])]
+      .find(i => i.type.startsWith('image/'));
+    if (item) handleSingleFile(item.getAsFile());
+  });
+
+  function handleSingleFile(file) {
+    if (!file.type.startsWith('image/')) {
+      showToast('Format non supporté. Utilisez JPG, PNG ou WebP.', 'error');
+      return;
+    }
+    originalFile = file;
+    if (originalBlobUrl) URL.revokeObjectURL(originalBlobUrl);
+    if (resultBlobUrl) URL.revokeObjectURL(resultBlobUrl);
+    resultBlobUrl = null;
+    originalBlobUrl = URL.createObjectURL(file);
+
+    imgBefore.src = originalBlobUrl;
+    imgAfter.removeAttribute('src');
+
+    dropzone.classList.add('hidden');
+    comparison.classList.add('visible');
+    comparison.classList.remove('has-result');
+    resetZoom();
+    setSliderPct(50);
+
+    btnDownload.classList.add('hidden');
+    btnReset.classList.remove('hidden');
+    document.body.classList.add('photo-loaded');
+    updateEnhanceButton();
+    updateZoomToolbarVisibility();
+
+    const tmp = new Image();
+    tmp.onload = () => {
+      toolbarInfo.textContent = `${file.name} · ${tmp.naturalWidth}×${tmp.naturalHeight} · ${formatSize(file.size)}`;
+    };
+    tmp.src = originalBlobUrl;
+  }
+
+  btnReset.addEventListener('click', resetSingle);
+  function resetSingle() {
+    if (originalBlobUrl) URL.revokeObjectURL(originalBlobUrl);
+    if (resultBlobUrl)   URL.revokeObjectURL(resultBlobUrl);
+    originalFile = null;
+    originalBlobUrl = null;
+    resultBlobUrl = null;
+    fileInput.value = '';
+    dropzone.classList.remove('hidden');
+    comparison.classList.remove('visible', 'has-result');
+    resetZoom();
+    btnDownload.classList.add('hidden');
+    btnReset.classList.add('hidden');
+    toolbarInfo.textContent = 'Glissez une photo pour commencer';
+    document.body.classList.remove('photo-loaded');
+    updateEnhanceButton();
+    updateZoomToolbarVisibility();
+  }
+
+  // ============================================================
+  // ZOOM + PAN sur le rendu
+  // ============================================================
+  function applyStageTransform() {
+    stage.style.transform = `translate3d(${panX}px, ${panY}px, 0) scale(${zoom})`;
+    zoomLevel.textContent = Math.round(zoom * 100) + '%';
+    comparison.classList.toggle('zoomed', zoom > 1.001);
+    zoomOutBtn.disabled = zoom <= ZOOM_MIN + 0.001;
+    zoomInBtn.disabled = zoom >= ZOOM_MAX - 0.001;
+  }
+
+  function resetZoom() {
+    zoom = 1;
+    panX = 0;
+    panY = 0;
+    applyStageTransform();
+  }
+
+  function clampPan() {
+    // Empêche de panner trop loin : laisse au moins 30% du stage visible
+    if (zoom <= 1) { panX = 0; panY = 0; return; }
+    const rect = comparison.getBoundingClientRect();
+    const w = rect.width, h = rect.height;
+    const overW = w * (zoom - 1);
+    const overH = h * (zoom - 1);
+    const margin = 0.3;  // 30% de marge
+    const minX = -overW - w * margin;
+    const maxX = w * margin;
+    const minY = -overH - h * margin;
+    const maxY = h * margin;
+    panX = Math.max(minX, Math.min(maxX, panX));
+    panY = Math.max(minY, Math.min(maxY, panY));
+  }
+
+  function setZoomAt(newZoom, clientX, clientY) {
+    if (!comparison.classList.contains('has-result')) return;
+    newZoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, newZoom));
+    if (Math.abs(newZoom - zoom) < 0.001) return;
+
+    const rect = comparison.getBoundingClientRect();
+    // Coordonnées dans la zone visible
+    const cx = clientX != null ? clientX - rect.left : rect.width / 2;
+    const cy = clientY != null ? clientY - rect.top  : rect.height / 2;
+
+    // Position dans le stage (coords pré-transform) sous le curseur
+    const stageX = (cx - panX) / zoom;
+    const stageY = (cy - panY) / zoom;
+
+    zoom = newZoom;
+    // Garder le point sous le curseur fixe
+    panX = cx - stageX * zoom;
+    panY = cy - stageY * zoom;
+
+    if (zoom <= 1.001) { panX = 0; panY = 0; zoom = 1; }
+    else clampPan();
+    applyStageTransform();
+  }
+
+  function updateZoomToolbarVisibility() {
+    const visible = comparison.classList.contains('has-result');
+    zoomToolbar.style.opacity = visible ? '1' : '0';
+    zoomToolbar.style.pointerEvents = visible ? 'auto' : 'none';
+  }
+
+  zoomInBtn.addEventListener('click', () => setZoomAt(zoom * ZOOM_STEP));
+  zoomOutBtn.addEventListener('click', () => setZoomAt(zoom / ZOOM_STEP));
+  zoomFitBtn.addEventListener('click', () => resetZoom());
+
+  // Molette pour zoomer (toujours sur la zone de comparaison, sans Ctrl requis
+  // car la page n'a pas de scroll vertical)
+  comparison.addEventListener('wheel', (e) => {
+    if (!comparison.classList.contains('has-result')) return;
+    e.preventDefault();
+    const factor = Math.exp(-e.deltaY * 0.0015);
+    setZoomAt(zoom * factor, e.clientX, e.clientY);
+  }, { passive: false });
+
+  // Raccourcis clavier zoom
+  document.addEventListener('keydown', e => {
+    if (mode !== 'single' || !comparison.classList.contains('has-result')) return;
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
+    if (e.ctrlKey || e.metaKey) {
+      if (e.key === '+' || e.key === '=') { e.preventDefault(); setZoomAt(zoom * ZOOM_STEP); }
+      else if (e.key === '-') { e.preventDefault(); setZoomAt(zoom / ZOOM_STEP); }
+      else if (e.key === '0') { e.preventDefault(); resetZoom(); }
+    }
+  });
+
+  // ============================================================
+  // SLIDER (clip-path) + PAN — gestion unifiée des interactions
+  // ============================================================
+  let stageWidth = 0;
+  function refreshStageWidth() {
+    stageWidth = comparison.getBoundingClientRect().width;
+  }
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(() => { refreshStageWidth(); clampPan(); applyStageTransform(); }).observe(comparison);
+  } else {
+    window.addEventListener('resize', () => { refreshStageWidth(); clampPan(); applyStageTransform(); });
+  }
+
+  function setSliderPct(pct) {
+    pct = Math.max(0, Math.min(100, pct));
+    imgAfter.style.clipPath = `inset(0 0 0 ${pct}%)`;
+    if (!stageWidth) refreshStageWidth();
+    // Le divider est dans le stage (donc en coords de stage non transformées)
+    const x = (stageWidth * pct / 100) - 1;
+    divider.style.transform = `translate3d(${x}px, 0, 0)`;
+  }
+
+  // Convertit un événement écran → pourcentage X dans le stage (coord pré-transform)
+  function pctFromEvent(e) {
+    const rect = comparison.getBoundingClientRect();
+    const x = (e.touches?.[0]?.clientX ?? e.clientX) - rect.left;
+    // Position dans le stage avant scale = (x - panX) / zoom
+    const stageX = (x - panX) / zoom;
+    return (stageX / stageWidth) * 100;
+  }
+
+  // États de drag : slider (divider) OU pan (stage)
+  let dragMode = null;   // 'slider' | 'pan' | null
+  let dragRafPending = false;
+  let lastDragEvent = null;
+  let panStartX = 0, panStartY = 0, panStartPanX = 0, panStartPanY = 0;
+
+  function startSliderDrag(e) {
+    if (!comparison.classList.contains('has-result')) return;
+    dragMode = 'slider';
+    comparison.classList.add('dragging');
+    refreshStageWidth();
+    e.preventDefault();
+  }
+  function startPan(e) {
+    if (!comparison.classList.contains('has-result')) return;
+    if (zoom <= 1.001) return;
+    dragMode = 'pan';
+    panStartX = e.clientX;
+    panStartY = e.clientY;
+    panStartPanX = panX;
+    panStartPanY = panY;
+    comparison.classList.add('panning');
+    e.preventDefault();
+  }
+  function moveDrag(e) {
+    if (!dragMode) return;
+    lastDragEvent = e;
+    if (dragRafPending) return;
+    dragRafPending = true;
+    requestAnimationFrame(() => {
+      dragRafPending = false;
+      if (!lastDragEvent) return;
+      if (dragMode === 'slider') {
+        setSliderPct(pctFromEvent(lastDragEvent));
+      } else if (dragMode === 'pan') {
+        const ev = lastDragEvent;
+        panX = panStartPanX + (ev.clientX - panStartX);
+        panY = panStartPanY + (ev.clientY - panStartY);
+        clampPan();
+        applyStageTransform();
+      }
+    });
+  }
+  function endDrag() {
+    if (!dragMode) return;
+    dragMode = null;
+    comparison.classList.remove('dragging', 'panning');
+  }
+
+  // Le divider démarre toujours un slider drag
+  divider.addEventListener('mousedown', startSliderDrag);
+  divider.addEventListener('touchstart', startSliderDrag, { passive: false });
+
+  // Click sur la zone (mais pas le divider) :
+  //   - si zoom > 1 → pan
+  //   - sinon → repositionne le slider
+  comparison.addEventListener('mousedown', e => {
+    if (!comparison.classList.contains('has-result')) return;
+    if (e.target === divider || divider.contains(e.target)) return;
+    if (e.target.closest('.zoom-toolbar')) return;
+    if (zoom > 1.001) {
+      startPan(e);
+    } else {
+      refreshStageWidth();
+      setSliderPct(pctFromEvent(e));
+      startSliderDrag(e);
+    }
+  });
+
+  document.addEventListener('mouseup', endDrag);
+  document.addEventListener('touchend', endDrag);
+  document.addEventListener('mousemove', moveDrag);
+  document.addEventListener('touchmove', e => {
+    if (dragMode) {
+      moveDrag(e);
+      e.preventDefault();
+    }
+  }, { passive: false });
+
+  // ============================================================
+  // BATCH
+  // ============================================================
+  dropzoneBatch.addEventListener('click', () => fileInputBatch.click());
+  btnBatchAdd.addEventListener('click', () => fileInputBatch.click());
+  dropzoneBatch.addEventListener('dragover', e => {
+    e.preventDefault();
+    dropzoneBatch.classList.add('dragover');
+  });
+  dropzoneBatch.addEventListener('dragleave', () => dropzoneBatch.classList.remove('dragover'));
+  dropzoneBatch.addEventListener('drop', e => {
+    e.preventDefault();
+    dropzoneBatch.classList.remove('dragover');
+    addBatchFiles([...e.dataTransfer.files]);
+  });
+  fileInputBatch.addEventListener('change', () => {
+    addBatchFiles([...fileInputBatch.files]);
+    fileInputBatch.value = '';
+  });
+
+  function addBatchFiles(files) {
+    const valid = files.filter(f => f.type.startsWith('image/'));
+    const skipped = files.length - valid.length;
+    valid.forEach(file => {
+      const item = {
+        file,
+        thumbUrl: URL.createObjectURL(file),
+        status: 'queued',
+        resultBlob: null,
+        // Format détecté par item : PNG si transparence, sinon JPEG.
+        // Detection asynchrone après push : si l'image n'est pas chargée
+        // au moment du run, on bascule sur le type MIME du fichier.
+        outputFormat: file.type === 'image/png' ? 'png' : 'jpeg',
+        resultExt: 'jpg',
+        error: null,
+        dt: 0, outW: 0, outH: 0,
+      };
+      batchItems.push(item);
+
+      // Detection asynchrone de la transparence (canvas 64×64)
+      const probe = new Image();
+      probe.onload = () => {
+        try {
+          const { hasAlpha } = analyzeImage(probe);
+          item.outputFormat = hasAlpha ? 'png' : (file.type === 'image/png' ? 'png' : 'jpeg');
+        } catch {}
+      };
+      probe.src = item.thumbUrl;
+    });
+    if (skipped) showToast(`${skipped} fichier(s) ignoré(s) (format non supporté).`, 'error');
+    renderBatch();
+    updateEnhanceButton();
+  }
+
+  function clearBatch() {
+    batchItems.forEach(it => URL.revokeObjectURL(it.thumbUrl));
+    batchItems = [];
+    renderBatch();
+    updateEnhanceButton();
+  }
+  btnBatchClear.addEventListener('click', () => { if (!isProcessing) clearBatch(); });
+
+  function removeBatchItem(idx) {
+    if (isProcessing) return;
+    URL.revokeObjectURL(batchItems[idx].thumbUrl);
+    batchItems.splice(idx, 1);
+    renderBatch();
+    updateEnhanceButton();
+  }
+
+  function downloadBatchItem(idx) {
+    const it = batchItems[idx];
+    if (!it.resultBlob) return;
+    const url = URL.createObjectURL(it.resultBlob);
+    const a = document.createElement('a');
+    a.href = url;
+    const base = it.file.name.replace(/\.[^.]+$/, '');
+    a.download = `${base}_enhanced.${it.resultExt}`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function renderBatch() {
+    batchCount.textContent = batchItems.length;
+    if (batchItems.length === 0) {
+      batchList.classList.add('hidden');
+      dropzoneBatch.classList.remove('hidden');
+      batchInfo.textContent = 'File vide';
+      if (mode === 'batch') document.body.classList.remove('photo-loaded');
+      updateBatchActionUI();
+      return;
+    }
+    dropzoneBatch.classList.add('hidden');
+    batchList.classList.remove('hidden');
+    if (mode === 'batch') document.body.classList.add('photo-loaded');
+
+    const done = batchItems.filter(it => it.status === 'done').length;
+    const errors = batchItems.filter(it => it.status === 'error').length;
+    const queued = batchItems.filter(it => it.status === 'queued').length;
+    const parts = [`${batchItems.length} fichier(s)`];
+    if (done) parts.push(`${done} OK`);
+    if (errors) parts.push(`${errors} erreur(s)`);
+    if (queued) parts.push(`${queued} en attente`);
+    batchInfo.textContent = parts.join(' · ');
+    updateBatchActionUI();
+
+    batchList.innerHTML = '';
+    batchItems.forEach((it, idx) => {
+      const el = document.createElement('div');
+      el.className = `batch-item ${it.status}`;
+      el.innerHTML = `
+        <div class="batch-thumb"><img src="${it.thumbUrl}" alt=""/></div>
+        <div class="batch-info">
+          <div class="batch-name"></div>
+          <div class="batch-meta"></div>
+        </div>
+        <div class="batch-actions">
+          <span class="batch-status">${
+            it.status === 'queued' ? 'En attente' :
+            it.status === 'processing' ? 'En cours' :
+            it.status === 'done' ? 'Terminé' :
+            'Erreur'
+          }</span>
+          <button class="icon-btn" data-action="download" data-idx="${idx}" ${it.status !== 'done' ? 'disabled' : ''} title="Télécharger">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="7 10 12 15 17 10"/>
+              <line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+          </button>
+          <button class="icon-btn" data-action="remove" data-idx="${idx}" ${isProcessing ? 'disabled' : ''} title="Retirer">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18"/>
+              <line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+        </div>
+      `;
+      el.querySelector('.batch-name').textContent = it.file.name;
+      let metaText;
+      if (it.status === 'done') {
+        metaText = `${formatSize(it.file.size)} → ${it.outW}×${it.outH} · ${it.dt.toFixed(1)}s`;
+      } else if (it.status === 'error') {
+        metaText = it.error || 'Erreur';
+      } else {
+        metaText = formatSize(it.file.size);
+      }
+      el.querySelector('.batch-meta').textContent = metaText;
+      batchList.appendChild(el);
+    });
+
+    batchList.querySelectorAll('[data-action="download"]').forEach(btn => {
+      btn.addEventListener('click', () => downloadBatchItem(parseInt(btn.dataset.idx, 10)));
+    });
+    batchList.querySelectorAll('[data-action="remove"]').forEach(btn => {
+      btn.addEventListener('click', () => removeBatchItem(parseInt(btn.dataset.idx, 10)));
+    });
+  }
+
+  // ============================================================
+  // SETTINGS / PRESETS
+  // ============================================================
+  presetSel.addEventListener('change', () => applyPreset(presetSel.value));
+  fidelity.addEventListener('input', () => {
+    fidelityValue.textContent = parseFloat(fidelity.value).toFixed(1);
+    fidelity.style.setProperty('--slider-value', `${parseFloat(fidelity.value) * 100}%`);
+    markCustom();
+  });
+  detailBoost.addEventListener('input', () => {
+    detailValue.textContent = parseFloat(detailBoost.value).toFixed(2);
+    detailBoost.style.setProperty('--slider-value', `${parseFloat(detailBoost.value) * 100}%`);
+    markCustom();
+  });
+  colorize.addEventListener('change', markCustom);
+  enhanceFace.addEventListener('change', () => { syncControlsUI(); markCustom(); });
+  document.querySelectorAll('input[name="scale"]').forEach(r =>
+    r.addEventListener('change', () => { syncControlsUI(); markCustom(); }));
+  document.querySelectorAll('input[name="quality"]').forEach(r =>
+    r.addEventListener('change', markCustom));
+  syncControlsUI();
+
+  // ============================================================
+  // ENHANCE BUTTON
+  // ============================================================
+  function updateEnhanceButton() {
+    if (isProcessing) {
+      btnEnhance.disabled = true;
+      btnEnhance.innerHTML = `${ICON_SPINNER}Traitement en cours…`;
+      return;
+    }
+    if (mode === 'single') {
+      btnEnhance.disabled = !originalFile;
+      btnEnhance.innerHTML = `${ICON_SPARKLE}Améliorer la photo<span class="kbd">Ctrl+↵</span>`;
+    } else {
+      const queued = batchItems.filter(it => it.status === 'queued').length;
+      btnEnhance.disabled = queued === 0;
+      btnEnhance.innerHTML = queued > 0
+        ? `${ICON_SPARKLE}Améliorer ${queued} photo${queued > 1 ? 's' : ''}<span class="kbd">Ctrl+↵</span>`
+        : `${ICON_CHECK}Tout est traité`;
+    }
+  }
+  btnEnhance.addEventListener('click', () => mode === 'single' ? runSingle() : runBatch());
+
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !btnEnhance.disabled) {
+      e.preventDefault();
+      btnEnhance.click();
+    }
+  });
+
+  // ============================================================
+  // INFÉRENCE — un fichier
+  // ============================================================
+  async function enhanceOne(file, settings) {
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('scale', settings.scale);
+    fd.append('enhance_face', settings.enhance_face);
+    fd.append('quality', settings.quality);
+    fd.append('face_fidelity', settings.face_fidelity);
+    fd.append('detail_boost', settings.detail_boost);
+    fd.append('colorize', settings.colorize);
+    fd.append('use_gpu', settings.use_gpu);
+    fd.append('output_format', settings.output_format);
+
+    const t0 = performance.now();
+    const r = await fetch('/api/enhance', { method: 'POST', body: fd });
+    if (!r.ok) {
+      let msg = 'Erreur serveur';
+      try { msg = (await r.json()).detail || msg; } catch {}
+      throw new Error(msg);
+    }
+    const blob = await r.blob();
+    const dt = (performance.now() - t0) / 1000;
+    return {
+      blob, dt,
+      outW: parseInt(r.headers.get('X-Output-Width') || '0', 10),
+      outH: parseInt(r.headers.get('X-Output-Height') || '0', 10),
+      ext: (r.headers.get('X-Output-Format') || 'jpeg') === 'png' ? 'png' : 'jpg',
+    };
+  }
+
+  // ============================================================
+  // SINGLE RUN
+  // ============================================================
+  async function runSingle() {
+    if (!originalFile || isProcessing) return;
+    isProcessing = true;
+    updateEnhanceButton();
+    loading.classList.add('visible');
+    loadingText.textContent = 'Amélioration en cours';
+    loadingSub.textContent = 'Première utilisation ? téléchargement automatique (~400 Mo)';
+
+    try {
+      const settings = getCurrentSettings();
+      const result = await enhanceOne(originalFile, settings);
+      if (resultBlobUrl) URL.revokeObjectURL(resultBlobUrl);
+      resultBlobUrl = URL.createObjectURL(result.blob);
+      resultExt = result.ext;
+      imgAfter.src = resultBlobUrl;
+
+      await new Promise((res) => {
+        if (imgAfter.complete) res();
+        else imgAfter.onload = () => res();
+      });
+
+      resetZoom();
+      refreshStageWidth();
+      setSliderPct(50);
+      comparison.classList.add('has-result');
+      updateZoomToolbarVisibility();
+
+      toolbarInfo.textContent = `Sortie : ${result.outW}×${result.outH} · ${result.dt.toFixed(1)}s · ${result.ext.toUpperCase()}`;
+      btnDownload.classList.remove('hidden');
+      showToast('Image améliorée', 'success');
+    } catch (e) {
+      showToast('Erreur : ' + e.message, 'error');
+    } finally {
+      loading.classList.remove('visible');
+      isProcessing = false;
+      updateEnhanceButton();
+    }
+  }
+
+  btnDownload.addEventListener('click', () => {
+    if (!resultBlobUrl) return;
+    const a = document.createElement('a');
+    a.href = resultBlobUrl;
+    const base = (originalFile?.name || 'image').replace(/\.[^.]+$/, '');
+    a.download = `${base}_enhanced.${resultExt}`;
+    a.click();
+  });
+
+  // ============================================================
+  // BATCH RUN — boucle séquentielle avec progression, cancel, format/item
+  // ============================================================
+  async function runBatch() {
+    if (isProcessing) return;
+    const queued = batchItems.filter(it => it.status === 'queued');
+    if (queued.length === 0) return;
+
+    isProcessing = true;
+    cancelBatch = false;
+    updateBatchActionUI();
+    updateEnhanceButton();
+
+    // Settings globaux (sans output_format : on l'override par item)
+    const baseSettings = getCurrentSettings();
+    let okCount = 0, errCount = 0;
+    let processedThisRun = 0;
+    const total = queued.length;
+
+    showBatchProgress(0, total);
+
+    for (let i = 0; i < batchItems.length; i++) {
+      if (cancelBatch) break;
+      const it = batchItems[i];
+      if (it.status !== 'queued') continue;
+
+      it.status = 'processing';
+      renderBatch();
+
+      try {
+        // Format par item : PNG si transparence détectée à l'add, sinon JPEG
+        const settings = { ...baseSettings, output_format: it.outputFormat || 'jpeg' };
+        const result = await enhanceOne(it.file, settings);
+        it.status = 'done';
+        it.resultBlob = result.blob;
+        it.resultExt = result.ext;
+        it.dt = result.dt;
+        it.outW = result.outW;
+        it.outH = result.outH;
+        okCount++;
+      } catch (e) {
+        it.status = 'error';
+        it.error = e.message;
+        errCount++;
+      }
+      processedThisRun++;
+      showBatchProgress(processedThisRun, total);
+      renderBatch();
+    }
+
+    isProcessing = false;
+    hideBatchProgress();
+    updateBatchActionUI();
+    updateEnhanceButton();
+
+    if (cancelBatch) {
+      showToast(`Annulé · ${okCount} OK, ${total - processedThisRun} non traitée(s)`, 'info');
+    } else if (errCount === 0) {
+      showToast(`${okCount} photo${okCount > 1 ? 's' : ''} améliorée${okCount > 1 ? 's' : ''}`, 'success');
+    } else {
+      showToast(`Terminé : ${okCount} OK, ${errCount} erreur${errCount > 1 ? 's' : ''}`, errCount === total ? 'error' : 'info');
+    }
+  }
+
+  // ============================================================
+  // BATCH — UI helpers : progression, cancel, download all, action buttons
+  // ============================================================
+  const btnBatchRun = $('btnBatchRun');
+  const btnBatchCancel = $('btnBatchCancel');
+  const btnBatchDownloadAll = $('btnBatchDownloadAll');
+  const batchProgress = $('batchProgress');
+  const batchProgressCount = $('batchProgressCount');
+  const batchProgressPct = $('batchProgressPct');
+  const batchProgressFill = $('batchProgressFill');
+
+  const actionInfo = document.querySelector('.action-info');
+  function showBatchProgress(done, total) {
+    batchProgress.classList.remove('hidden');
+    if (actionInfo) actionInfo.classList.add('hidden');
+    batchProgressCount.textContent = `${done} / ${total}`;
+    const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+    batchProgressPct.textContent = `${pct}%`;
+    batchProgressFill.style.width = `${pct}%`;
+  }
+  function hideBatchProgress() {
+    batchProgress.classList.add('hidden');
+    if (actionInfo) actionInfo.classList.remove('hidden');
+    batchProgressFill.style.width = '0%';
+  }
+
+  function updateBatchActionUI() {
+    // Ne touche rien si on n'est pas en mode batch
+    if (mode !== 'batch') {
+      btnBatchRun.classList.add('hidden');
+      btnBatchCancel.classList.add('hidden');
+      btnBatchDownloadAll.classList.add('hidden');
+      return;
+    }
+    const queued = batchItems.filter(it => it.status === 'queued').length;
+    const done = batchItems.filter(it => it.status === 'done').length;
+    const hasItems = batchItems.length > 0;
+
+    if (isProcessing) {
+      // Pendant le traitement : Cancel visible, le reste masqué
+      btnBatchRun.classList.add('hidden');
+      btnBatchCancel.classList.remove('hidden');
+      btnBatchDownloadAll.classList.add('hidden');
+      btnBatchClear.classList.add('hidden');
+      btnBatchAdd.classList.add('hidden');
+    } else {
+      btnBatchCancel.classList.add('hidden');
+      // Run primary : visible s'il y a des items queued
+      if (queued > 0) {
+        btnBatchRun.classList.remove('hidden');
+        btnBatchRun.innerHTML = `${ICON_SPARKLE}Améliorer ${queued} photo${queued > 1 ? 's' : ''}<span class="kbd">Ctrl+↵</span>`;
+        btnBatchRun.disabled = false;
+      } else {
+        btnBatchRun.classList.add('hidden');
+      }
+      // Download all : visible s'il y a au moins une done
+      btnBatchDownloadAll.classList.toggle('hidden', done === 0);
+      btnBatchDownloadAll.disabled = false;
+      // Clear / Add : selon la présence d'items
+      btnBatchClear.classList.toggle('hidden', !hasItems);
+      btnBatchAdd.classList.toggle('hidden', !hasItems);
+    }
+  }
+
+  // Wire Cancel
+  btnBatchCancel.addEventListener('click', () => {
+    if (!isProcessing) return;
+    cancelBatch = true;
+    btnBatchCancel.disabled = true;
+    btnBatchCancel.innerHTML = `${ICON_SPINNER}Arrêt…`;
+    // Revient à la normale au prochain hideBatchProgress / updateBatchActionUI
+    setTimeout(() => {
+      btnBatchCancel.disabled = false;
+      btnBatchCancel.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>Annuler`;
+    }, 50);
+  });
+
+  // Wire Run
+  btnBatchRun.addEventListener('click', () => {
+    if (mode === 'batch') runBatch();
+  });
+
+  // Wire Download All (ZIP)
+  btnBatchDownloadAll.addEventListener('click', async () => {
+    const done = batchItems.filter(it => it.status === 'done' && it.resultBlob);
+    if (done.length === 0) return;
+    if (typeof JSZip === 'undefined') {
+      showToast('JSZip non chargé, réessayez dans un instant.', 'error');
+      return;
+    }
+    const originalLabel = btnBatchDownloadAll.innerHTML;
+    btnBatchDownloadAll.disabled = true;
+    btnBatchDownloadAll.innerHTML = `${ICON_SPINNER}Création du ZIP…`;
+    try {
+      const zip = new JSZip();
+      const used = new Map();
+      for (const it of done) {
+        const baseRaw = it.file.name.replace(/\.[^.]+$/, '');
+        const base = baseRaw || 'photo';
+        const ext = it.resultExt || 'jpg';
+        // Gestion des doublons : suffixe -2, -3...
+        const key = `${base}_enhanced.${ext}`;
+        let name = key;
+        if (used.has(key)) {
+          const n = used.get(key) + 1;
+          used.set(key, n);
+          name = `${base}_enhanced (${n}).${ext}`;
+        } else {
+          used.set(key, 1);
+        }
+        zip.file(name, it.resultBlob);
+      }
+      const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const stamp = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `noqta-enhanced-${stamp}.zip`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      showToast(`${done.length} photo${done.length > 1 ? 's' : ''} dans le ZIP`, 'success');
+    } catch (e) {
+      showToast('Erreur création ZIP : ' + e.message, 'error');
+    } finally {
+      btnBatchDownloadAll.disabled = false;
+      btnBatchDownloadAll.innerHTML = originalLabel;
+    }
+  });
+
+  // ============================================================
+  // HERO CARDS — clic = applique le preset, programme les variants à
+  // pré-calculer, puis ouvre le picker.
+  // ============================================================
+  document.querySelectorAll('.hero-card').forEach(card => {
+    card.addEventListener('click', e => {
+      e.stopPropagation();
+      const cardKey = card.dataset.card;          // 'faces' | 'colorize' | 'landscape' | 'max'
+      const preset = card.dataset.preset;
+      if (preset && PRESETS[preset]) {
+        presetSel.value = preset;
+        presetSel.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      // Override + variants par card
+      pendingCardVariants = [];
+      if (cardKey === 'faces') {
+        // V1 : fidelité 1.0, détail 0 (faces ON, pas de boost)
+        // V2 : fidelité 1.0 + détail 1.0 (avec boost de texture)
+        fidelity.value = '1.0';
+        detailBoost.value = '0';
+        enhanceFace.checked = true;
+        colorize.checked = false;
+        pendingCardVariants = [{ detail_boost: 1.0 }];
+      } else if (cardKey === 'colorize') {
+        colorize.checked = true;
+      } else if (cardKey === 'max') {
+        // Tout au max
+        fidelity.value = '0.5';
+        detailBoost.value = '0.5';
+        enhanceFace.checked = true;
+      }
+      syncControlsUI();
+      fileInput.click();
+    });
+  });
+
+  // Le bouton "Choisir une photo" du hero-block déclenche aussi le picker.
+  // (Clic propage au dropzone, qui appelle déjà fileInput.click() — donc
+  // pas besoin de handler explicite. On rajoute une zone de drop visuelle
+  // sur l'ensemble du hero.)
+  // Le drop-block n'a pas besoin de handler dédié : il est à l'intérieur
+  // de #dropzone et hérite des events click/dragover/drop.
+
+  // ============================================================
+  // DÉTECTION N&B + TRANSPARENCE (côté client, sur l'image originale)
+  // ============================================================
+  // Une seule passe pour les deux : on échantillonne 64×64 et on regarde
+  // saturation moyenne (N&B) et présence d'alpha (transparence).
+  function analyzeImage(imgEl) {
+    try {
+      const c = document.createElement('canvas');
+      const W = 64, H = 64;
+      c.width = W; c.height = H;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(imgEl, 0, 0, W, H);
+      const data = ctx.getImageData(0, 0, W, H).data;
+      let sumSat = 0, count = 0, hasAlpha = false;
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i], g = data[i + 1], b = data[i + 2], a = data[i + 3];
+        if (a < 250) hasAlpha = true;
+        const max = Math.max(r, g, b), min = Math.min(r, g, b);
+        if (max === 0) continue;
+        sumSat += (max - min) / max;
+        count++;
+      }
+      const avgSat = count > 0 ? sumSat / count : 0;
+      return { isBW: avgSat < 0.06, hasAlpha };
+    } catch {
+      return { isBW: false, hasAlpha: false };
+    }
+  }
+  // Compat avec l'ancien nom (au cas où)
+  function detectBlackAndWhite(imgEl) { return analyzeImage(imgEl).isBW; }
+
+  // ============================================================
+  // AUTO-ENHANCE + CACHE — toggle = re-fire avec debounce, cache
+  // par hash de paramètres pour éviter les re-runs identiques.
+  // ============================================================
+  // Map: hash params -> { blob, blobUrl, ext, outW, outH, dt }
+  const enhanceCache = new Map();
+  let autoEnhanceTimer = null;
+  let pendingEnhanceController = null;
+  let enhanceRunId = 0;     // incrémenté à chaque appel pour gérer les races (toggle rapide)
+
+  function paramsHash(s) {
+    // Stable hash de tous les params qui changent le résultat
+    return [s.scale, s.enhance_face ? 1 : 0, s.quality, s.face_fidelity,
+            s.detail_boost, s.colorize ? 1 : 0, s.use_gpu ? 1 : 0,
+            s.output_format].join('|');
+  }
+
+  async function enhanceAuto({ debounceMs = 0, fromUserChange = false } = {}) {
+    if (!originalFile || mode !== 'single') return;
+
+    if (autoEnhanceTimer) { clearTimeout(autoEnhanceTimer); autoEnhanceTimer = null; }
+    if (debounceMs > 0) {
+      autoEnhanceTimer = setTimeout(() => enhanceAuto({ debounceMs: 0, fromUserChange }), debounceMs);
+      return;
+    }
+
+    const settings = getCurrentSettings();
+    const key = paramsHash(settings);
+
+    // Cache hit → applique instantanément (sans reset du slider/zoom car
+    // c'est une mise à jour, pas un nouveau chargement)
+    const cached = enhanceCache.get(key);
+    if (cached) {
+      applyEnhanceResult(cached, { keepView: true });
+      return;
+    }
+
+    // Annule un éventuel run en cours (toggle rapide)
+    if (pendingEnhanceController) {
+      try { pendingEnhanceController.abort(); } catch {}
+    }
+
+    const myId = ++enhanceRunId;
+    isProcessing = true;
+    updateEnhanceButton();
+    // Tout enhance affiche l'overlay sur la photo (1er pass + re-update toggle).
+    loading.classList.add('visible');
+    if (fromUserChange) {
+      loadingText.textContent = 'Mise à jour…';
+      loadingSub.textContent = settings.colorize
+        ? 'Application de la colorisation'
+        : 'Application des changements';
+    } else {
+      loadingText.textContent = 'Restauration en cours…';
+      loadingSub.textContent = settings.colorize
+        ? 'Avec colorisation IA — ça peut prendre 10-30s'
+        : 'L\'IA travaille sur votre photo';
+    }
+
+    try {
+      const fd = new FormData();
+      fd.append('file', originalFile);
+      fd.append('scale', settings.scale);
+      fd.append('enhance_face', settings.enhance_face);
+      fd.append('quality', settings.quality);
+      fd.append('face_fidelity', settings.face_fidelity);
+      fd.append('detail_boost', settings.detail_boost);
+      fd.append('colorize', settings.colorize);
+      fd.append('use_gpu', settings.use_gpu);
+      fd.append('output_format', settings.output_format);
+
+      pendingEnhanceController = new AbortController();
+      const t0 = performance.now();
+      const r = await fetch('/api/enhance', { method: 'POST', body: fd, signal: pendingEnhanceController.signal });
+      pendingEnhanceController = null;
+
+      if (!r.ok) {
+        let msg = 'Erreur serveur';
+        try { msg = (await r.json()).detail || msg; } catch {}
+        throw new Error(msg);
+      }
+      const blob = await r.blob();
+      const result = {
+        blob,
+        blobUrl: URL.createObjectURL(blob),
+        ext: (r.headers.get('X-Output-Format') || 'jpeg') === 'png' ? 'png' : 'jpg',
+        outW: parseInt(r.headers.get('X-Output-Width') || '0', 10),
+        outH: parseInt(r.headers.get('X-Output-Height') || '0', 10),
+        dt: (performance.now() - t0) / 1000,
+      };
+      enhanceCache.set(key, result);
+      applyEnhanceResult(result, { keepView: fromUserChange });
+    } catch (e) {
+      if (e.name !== 'AbortError') {
+        showToast('Erreur : ' + e.message, 'error');
+      }
+    } finally {
+      // Si un autre run a démarré entre-temps, on ne touche pas à l'UI
+      // (laisser le run le plus récent gérer son propre cleanup).
+      if (myId === enhanceRunId) {
+        loading.classList.remove('visible');
+        // autoStatus retiré — plus de pill, le loader plein écran fait tout
+        isProcessing = false;
+        updateEnhanceButton();
+        // Si des variants attendent en background, kick la queue
+        if (bgVariantsToCompute.length > 0) {
+          setTimeout(processNextBgVariant, 250);
+        }
+      }
+    }
+  }
+
+  function applyEnhanceResult(result, opts = {}) {
+    const keepView = !!opts.keepView;   // true = ne pas toucher zoom/slider
+    resultBlobUrl = result.blobUrl;
+    resultExt = result.ext;
+    imgAfter.src = resultBlobUrl;
+
+    // Quand l'image est chargée, ajuste l'affichage
+    const onLoaded = () => {
+      // Sur une mise à jour (toggle), on conserve la position du slider
+      // et le zoom courant. Sur un nouveau chargement, on remet à zéro.
+      if (!keepView) {
+        resetZoom();
+        refreshStageWidth();
+        setSliderPct(50);
+      }
+      comparison.classList.add('has-result');
+      updateZoomToolbarVisibility();
+      toolbarInfo.textContent = `Sortie : ${result.outW}×${result.outH} · ${result.dt.toFixed(1)}s · ${result.ext.toUpperCase()}`;
+      btnDownload.classList.remove('hidden');
+    };
+    if (imgAfter.complete) onLoaded();
+    else imgAfter.onload = onLoaded;
+  }
+
+  // Vide le cache au reset (le file change → tous les blobs deviennent obsolètes)
+  function clearEnhanceCache() {
+    for (const v of enhanceCache.values()) {
+      try { URL.revokeObjectURL(v.blobUrl); } catch {}
+    }
+    enhanceCache.clear();
+  }
+
+  // ============================================================
+  // HOOK : auto-enhance dès qu'une photo est chargée
+  // ============================================================
+  const _origHandleSingleFile = handleSingleFile;
+  handleSingleFile = function(file) {
+    clearEnhanceCache();
+    bgVariantsToCompute = [...pendingCardVariants];   // copie ce que la card a programmé
+    pendingCardVariants = [];
+    _origHandleSingleFile(file);
+    const tmp = new Image();
+    tmp.onload = () => {
+      const { isBW, hasAlpha } = analyzeImage(tmp);
+      colorize.checked = isBW;                          // Couleur ON si N&B
+      detectedOutputFormat = hasAlpha ? 'png' : 'jpeg'; // PNG si transparence, JPG sinon
+      enhanceAuto({ debounceMs: 80, fromUserChange: false });
+    };
+    tmp.src = URL.createObjectURL(file);
+  };
+
+  // ============================================================
+  // VARIANTS PRÉ-CALCULÉS — pour la card "Améliorer un visage"
+  // ============================================================
+  // pendingCardVariants : settings overrides préparés par le card click,
+  //                       transférés dans bgVariantsToCompute à l'upload.
+  // bgVariantsToCompute : queue traitée silencieusement après le 1er enhance.
+  let pendingCardVariants = [];
+  let bgVariantsToCompute = [];
+
+  async function processNextBgVariant() {
+    if (isProcessing || bgVariantsToCompute.length === 0) return;
+    if (!originalFile) return;
+    const overrides = bgVariantsToCompute.shift();
+    const baseSettings = getCurrentSettings();
+    const settings = { ...baseSettings, ...overrides };
+    const key = paramsHash(settings);
+    if (enhanceCache.has(key)) {
+      processNextBgVariant();
+      return;
+    }
+    try {
+      const fd = new FormData();
+      fd.append('file', originalFile);
+      fd.append('scale', settings.scale);
+      fd.append('enhance_face', settings.enhance_face);
+      fd.append('quality', settings.quality);
+      fd.append('face_fidelity', settings.face_fidelity);
+      fd.append('detail_boost', settings.detail_boost);
+      fd.append('colorize', settings.colorize);
+      fd.append('use_gpu', settings.use_gpu);
+      fd.append('output_format', settings.output_format);
+
+      pendingEnhanceController = new AbortController();
+      const t0 = performance.now();
+      const r = await fetch('/api/enhance', { method: 'POST', body: fd, signal: pendingEnhanceController.signal });
+      pendingEnhanceController = null;
+      if (!r.ok) { processNextBgVariant(); return; }
+      const blob = await r.blob();
+      enhanceCache.set(key, {
+        blob,
+        blobUrl: URL.createObjectURL(blob),
+        ext: ((r.headers.get('X-Output-Format') || 'jpeg') === 'png' ? 'png' : 'jpg'),
+        outW: parseInt(r.headers.get('X-Output-Width') || '0', 10),
+        outH: parseInt(r.headers.get('X-Output-Height') || '0', 10),
+        dt: (performance.now() - t0) / 1000,
+      });
+    } catch { /* aborted ou erreur silencieuse */ }
+    // Continue avec le suivant si encore des variants
+    if (!isProcessing && bgVariantsToCompute.length > 0) {
+      setTimeout(processNextBgVariant, 100);
+    }
+  }
+
+  // ============================================================
+  // RE-ENHANCE TEMPS RÉEL — toggle des controls = re-process auto
+  // ============================================================
+  // Liste des controls qui doivent déclencher un re-enhance
+  const realtimeControls = [
+    enhanceFace, colorize, fidelity, detailBoost,
+    ...document.querySelectorAll('input[name="scale"]'),
+    ...document.querySelectorAll('input[name="quality"]'),
+    ...document.querySelectorAll('input[name="format"]'),
+    ...document.querySelectorAll('input[name="device"]'),
+  ];
+  realtimeControls.forEach(el => {
+    const evt = (el.type === 'range') ? 'change' : 'change';  // on déclenche au release pour les sliders
+    el.addEventListener(evt, () => {
+      if (originalFile && mode === 'single') {
+        enhanceAuto({ debounceMs: 350, fromUserChange: true });
+      }
+    });
+  });
+  // Le preset (custom dropdown ou select) → relance aussi
+  presetSel.addEventListener('change', () => {
+    if (originalFile && mode === 'single') {
+      enhanceAuto({ debounceMs: 200, fromUserChange: true });
+    }
+  });
+
+
+  // Init
+  updateZoomToolbarVisibility();
+  applyStageTransform();
+  updateBatchActionUI();
+</script>
+</body>
+</html>

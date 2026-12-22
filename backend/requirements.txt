@@ -1,0 +1,28 @@
+# Web framework
+fastapi==0.115.0
+uvicorn[standard]==0.32.0
+python-multipart==0.0.12
+
+# Image processing
+pillow>=10.0.0,<12.0.0
+opencv-python>=4.8.0,<5.0.0
+numpy>=1.24.0,<2.0.0
+
+# Deep learning - laisser pip choisir la bonne version selon la plateforme
+# Sur NVIDIA, installer torch CUDA séparément (cf README) avant `pip install -r`
+torch>=2.0.0
+torchvision>=0.15.0
+
+# Modèles d'amélioration d'image
+realesrgan==0.3.0
+gfpgan==1.3.8
+basicsr==1.4.2
+facexlib==0.3.0
+
+# Pour le thread-tuning CPU (détection des cœurs physiques)
+psutil>=5.9
+
+# Backend GPU Vulkan (optionnel mais recommandé sur AMD/Intel — Windows et Linux)
+# Permet d'utiliser n'importe quelle carte Vulkan pour Real-ESRGAN sans CUDA.
+# Si pip échoue (driver Vulkan manquant), l'app fonctionne quand même en CPU.
+realesrgan-ncnn-py==2.0.0
